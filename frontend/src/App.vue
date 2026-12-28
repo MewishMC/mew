@@ -16,6 +16,7 @@ import RecentPacksPage from './components/pages/RecentPacksPage.vue'
 import SkyConverter from './components/tools/SkyConverter.vue'
 import PackViewer from './components/tools/PackViewer.vue'
 import ManifestTool from './components/tools/ManifestTool.vue'
+import PackCheck from './components/tools/PackCheck.vue'
 import ProgressNotification from './components/shared/ProgressNotification.vue'
 import { GetSettings, SaveSettings, CheckForUpdate, OpenDownloadLink, SetDiscordActivity } from '../wailsjs/go/main/App'
 import { WindowMinimise, WindowToggleMaximise, WindowIsMaximised, Quit } from '../wailsjs/runtime/runtime'
@@ -34,6 +35,7 @@ const pageTitles = {
   skyconverter: 'Sky Converter',
   packviewer: 'Pack Viewer',
   manifest: 'Manifest',
+  packcheck: 'Pack Check',
   recentpacks: 'Recent Packs',
   about: 'About',
   changelog: 'Changelog',
@@ -209,6 +211,7 @@ function blockCtrlZoom(e) {
       <SkyConverter v-show="currentPage === 'skyconverter'" :active="currentPage === 'skyconverter'" />
       <PackViewer v-show="currentPage === 'packviewer'" :active="currentPage === 'packviewer'" :open-pack-req="packViewRequest" />
       <ManifestTool v-show="currentPage === 'manifest'" :active="currentPage === 'manifest'" />
+      <PackCheck v-show="currentPage === 'packcheck'" :active="currentPage === 'packcheck'" @navigate="switchPage" />
       <AboutPage v-show="currentPage === 'about'" />
       <ChangelogPage v-show="currentPage === 'changelog'" />
       <AppearancePage v-show="currentPage === 'appearance'" />

@@ -36,6 +36,7 @@ const navGroups = [
       { id: 'skyconverter', icon: 'fa-cloud-sun', label: 'Sky Converter' },
       { id: 'packviewer', icon: 'fa-eye', label: 'Pack Viewer' },
       { id: 'manifest', icon: 'fa-file-lines', label: 'Manifest' },
+      { id: 'packcheck', icon: 'fa-clipboard-check', label: 'Pack Check' },
     ],
   },
   {

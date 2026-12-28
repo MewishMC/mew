@@ -13,6 +13,7 @@ A desktop app built with [Wails](https://wails.io/) (Go + Vue 3) for converting,
 - **Sky Converter** — Turn any 360° sky image into a working Bedrock sky, or port a Java sky directly
 - **Animated Inventory** — Convert a `.gif` into an animated inventory for Bedrock
 - **Recolor Tool** — Recolor textures with hue/saturation/brightness sliders and paint mode
+- **Pack Check** — Drop a Bedrock pack to see why it is not loading, and fix what can be fixed
 - **Pack Viewer** — Preview armor, tools, items, and skies in 3D without launching Minecraft
 - **Auto-import** — Inject ported packs straight into Minecraft's resource packs folder
 - **Discord Rich Presence** — Shows your current activity on Discord
