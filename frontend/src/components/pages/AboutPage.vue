@@ -326,18 +326,13 @@ onMounted(async () => {
   flex-direction: column;
 }
 
-/* Flat rows inside the panel: the shared card styling gives .tool-card a
-   surface, border and ring, which would nest a card in a card. */
+/* Flat rows inside the panel, not cards of their own. */
 .tool-card {
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
   padding: 0.7rem 0;
 }
 
 .tool-card + .tool-card {
-  border-top: 1px solid var(--border-subtle) !important;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .tool-card-header {

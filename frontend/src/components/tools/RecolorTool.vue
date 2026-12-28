@@ -399,13 +399,6 @@ watch(() => props.active, (isActive) => {
   max-width: 560px;
 }
 
-.card-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-  color: var(--accent);
-}
-
 .card-desc {
   font-size: 0.875rem;
   color: var(--text-desc);
@@ -630,7 +623,7 @@ watch(() => props.active, (isActive) => {
 
 .pv-card-size {
   font-size: 0.6rem;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .cache-sources {

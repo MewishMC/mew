@@ -119,12 +119,11 @@ function hideTooltip() {
 </template>
 
 <style scoped>
+/* Surface, ring and radius come from the shared panel rule in style.css, so the
+   rail is painted by exactly the same rule as every card. */
 .sidebar {
   position: relative;
   margin: 10px 0 10px 10px;
-  background: var(--bg-sidebar);
-  border: 1px solid var(--border-default);
-  border-radius: 16px;
   display: flex;
   flex-direction: column;
   padding: 14px 12px 12px;
@@ -179,7 +178,7 @@ function hideTooltip() {
   font-size: 9.5px;
   letter-spacing: 0.6px;
   text-transform: uppercase;
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 
 #nav {
@@ -187,10 +186,16 @@ function hideTooltip() {
   padding: 0 2px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  /* 1px gaps: the list then fits an 800px-tall window without a scrollbar,
+     which would otherwise eat label width. */
+  gap: 1px;
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  /* The app-wide track is a filled band; on the rail it reads as a grey stripe,
+     so the nav gets a thin, trackless scrollbar. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .nav-group {
@@ -202,16 +207,16 @@ function hideTooltip() {
 
 .nav-title {
   font-size: 9px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.9px;
   text-transform: uppercase;
-  color: var(--text-faint);
+  color: var(--text-muted);
   padding: 2px 10px 4px;
 }
 
 .nav-item {
   position: relative;
-  height: 32px;
+  height: 31px;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -252,6 +257,12 @@ function hideTooltip() {
   font-weight: 600;
 }
 
+/* With the accent tint turned off the accent is just grey, which leaves the
+   active label at ~4:1; the plain text colour keeps it readable. */
+:root[data-neutral="1"] .nav-item.active {
+  color: var(--text-primary);
+}
+
 .nav-item.active::before {
   content: '';
   position: absolute;
@@ -284,7 +295,7 @@ function hideTooltip() {
   align-items: stretch;
   gap: 6px;
   font-size: 10.5px;
-  color: var(--text-dim);
+  color: var(--text-muted);
 }
 
 .version {

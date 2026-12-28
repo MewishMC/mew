@@ -704,13 +704,6 @@ async function createPack() {
   max-width: 520px;
 }
 
-.card-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-  color: var(--accent);
-}
-
 .card-desc {
   font-size: 0.875rem;
   color: var(--text-desc);
@@ -1201,19 +1194,9 @@ async function createPack() {
   flex-direction: column;
   gap: 0.5rem;
   padding-right: 0.25rem;
-}
-
-.ai-pack-grid::-webkit-scrollbar {
-  width: 6px;
-}
-
-.ai-pack-grid::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-}
-
-.ai-pack-grid::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 3px;
+  /* Thin and trackless, so the list edge shows the pack columns, not a band. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .ai-pack-card {

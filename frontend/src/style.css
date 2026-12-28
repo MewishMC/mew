@@ -51,13 +51,13 @@ img {
 }
 
 /* Panels ------------------------------------------------------------------- */
+.sidebar,
 .home-card,
 .about-box,
 .recent-box,
 .porter-card,
 .contact-card,
 .settings-card,
-.tool-card,
 .pv-card,
 .pv-item-card,
 .skyconv-card,
@@ -69,6 +69,7 @@ img {
 .ap-card,
 .rp-entry,
 .mt-shell,
+.pc-shell,
 .pv-shell,
 .mt-list,
 .mt-editor,
@@ -106,6 +107,136 @@ img {
   border: 2px solid var(--bg-surface) !important;
   border-radius: 10px !important;
   box-shadow: 0 0 0 2px var(--panel-ring), var(--panel-shadow) !important;
+}
+
+/* Porter fields --------------------------------------------------------- 
+   Port Pack and Multi-Pack Porter are two copies of one card, so the drop
+   zone, the file chip and the link field live here once and both pages read
+   the same rules. */
+.porter-page .card-desc {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+}
+
+.porter-page .drop-zone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--border-strong);
+  border-radius: 8px;
+  padding: 2rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  min-height: 120px;
+}
+
+.porter-page .drop-zone:hover,
+.porter-page .drop-zone.drag-over {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+}
+
+.porter-page .drop-zone-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.porter-page .drop-icon {
+  width: 28px;
+  height: 28px;
+  color: var(--accent);
+}
+
+.porter-page .drop-hint {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.porter-page .drop-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.porter-page .file-info-box {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+
+.porter-page .file-info-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.porter-page .file-info-name {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.porter-page .file-info-size {
+  font-size: 0.75rem;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.porter-page .file-info-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+/* One field, not a box inside a box: the row is the input's frame, so the
+   input drops the global input styling. */
+.porter-page .url-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  background: var(--bg-input);
+  border: 2px solid var(--border-default);
+  border-radius: 4px;
+  padding: 0 0.75rem;
+}
+
+.porter-page .url-row:focus-within {
+  border-color: var(--accent);
+}
+
+.porter-page .url-icon {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  flex-shrink: 0;
+}
+
+.porter-page .url-input {
+  flex: 1;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  padding: 0.6rem 0 !important;
+  outline: none;
+  min-width: 0;
+}
+
+.porter-page .card-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin-top: 0.5rem;
 }
 
 /* Panel title strips: every card opens with the same pink bar as the Home
@@ -170,6 +301,7 @@ button {
 .btn-sm,
 .btn-contact,
 .mt-btn,
+.pc-btn,
 .mt-icon-btn,
 .jui-btn,
 .re-btn,
@@ -201,6 +333,7 @@ button {
 .btn-sm:hover,
 .btn-contact:hover,
 .mt-btn:hover,
+.pc-btn:hover,
 .jui-btn:hover,
 .re-btn:hover,
 .re-tool-btn:hover,
@@ -221,6 +354,7 @@ button {
 .btn-sm:active,
 .btn-contact:active,
 .mt-btn:active,
+.pc-btn:active,
 .jui-btn:active,
 .re-btn:active,
 .re-tool-btn:active,
@@ -240,6 +374,7 @@ button {
 
 .btn-main,
 .mt-btn-primary,
+.pc-btn-primary,
 .jui-btn-primary,
 .custom-confirm-btn,
 .info-update-btn {
@@ -255,6 +390,7 @@ button {
 
 .btn-main:hover,
 .mt-btn-primary:hover,
+.pc-btn-primary:hover,
 .jui-btn-primary:hover,
 .custom-confirm-btn:hover,
 .info-update-btn:hover {
@@ -263,6 +399,7 @@ button {
 
 .btn-main:active,
 .mt-btn-primary:active,
+.pc-btn-primary:active,
 .jui-btn-primary:active,
 .custom-confirm-btn:active,
 .info-update-btn:active {
@@ -272,9 +409,11 @@ button {
 
 .btn-main:disabled,
 .mt-btn-primary:disabled,
+.pc-btn-primary:disabled,
 .jui-btn-primary:disabled,
 .btn-main:disabled:hover,
 .mt-btn-primary:disabled:hover,
+.pc-btn-primary:disabled:hover,
 .jui-btn-primary:disabled:hover {
   opacity: 0.55;
   cursor: not-allowed;
@@ -419,7 +558,9 @@ body::before {
 }
 
 /* Glass: the panels let the backdrop through and blur it. */
-:root[data-glass="1"] .sidebar,
+/* The rail is deliberately not glass: a translucent navigation over a user
+   backdrop image lets the photo (or a bright patch of it) bleed through the
+   labels, so the rail keeps the solid surface while the panels go glass. */
 :root[data-glass="1"] .suite-hero,
 :root[data-glass="1"] .page-hero,
 :root[data-glass="1"] .page-bar-card,
@@ -431,7 +572,6 @@ body::before {
 :root[data-glass="1"] .contact-card,
 :root[data-glass="1"] .settings-card,
 :root[data-glass="1"] .ap-card,
-:root[data-glass="1"] .tool-card,
 :root[data-glass="1"] .pv-card,
 :root[data-glass="1"] .pv-item-card,
 :root[data-glass="1"] .skyconv-card,
@@ -443,6 +583,7 @@ body::before {
 :root[data-glass="1"] .progress-notification,
 :root[data-glass="1"] .rp-entry,
 :root[data-glass="1"] .mt-shell,
+:root[data-glass="1"] .pc-shell,
 :root[data-glass="1"] .mt-list,
 :root[data-glass="1"] .mt-editor,
 :root[data-glass="1"] .pv-modal {
@@ -461,24 +602,15 @@ body::before {
 }
 
 /* Scrollbars --------------------------------------------------------------- */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+/* The desktop window is WebView2, which draws overlay scrollbars and ignores
+   ::-webkit-scrollbar, so the standard properties are what actually colour
+   them there (and in a browser). */
+/* scrollbar-colour inherits, but the width does not, so every scrolling box
+   gets the thin width explicitly. */
+:root {
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border: 2px solid var(--scrollbar-track);
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--scrollbar-thumb-hover);
-}
-
-::-webkit-scrollbar-corner {
-  background: var(--scrollbar-track);
+* {
+  scrollbar-width: thin;
 }

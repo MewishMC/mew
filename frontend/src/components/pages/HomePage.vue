@@ -112,6 +112,21 @@ onUnmounted(() => {
   animation: fade-in 1s ease-in;
 }
 
+/* A backdrop photo can be any brightness, so with one set the greeting gets the
+   same panel surface as the rest of the app instead of sitting bare on the image. */
+:root[data-backdrop="1"] .welcome-text {
+  padding: 0.9rem 1.9rem;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 2px var(--panel-ring), var(--panel-shadow);
+}
+
+:root[data-glass="1"][data-backdrop="1"] .welcome-text {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur)) saturate(1.15);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.15);
+}
+
 .suite-content {
   text-align: center;
   transition: opacity 0.7s ease;

@@ -868,7 +868,7 @@ watch(() => props.active, (val) => {
 
 .mt-source-tab.active {
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-dark);
   border-color: var(--accent);
 }
 

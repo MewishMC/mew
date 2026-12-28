@@ -117,6 +117,7 @@ export function applyAppearance() {
     '--app-backdrop',
     backdropImage.value ? `url("${backdropImage.value}")` : 'none'
   )
+  root.dataset.backdrop = backdropImage.value ? '1' : '0'
   root.style.setProperty(
     '--backdrop-blur',
     `${backdropImage.value ? backdropBlur.value : 0}px`

@@ -1,4 +1,8 @@
 :root {
+  /* Tells the engine (WebView2 in the desktop window) which way to draw the
+     parts CSS cannot: scrollbars, select popups and other native controls. */
+  color-scheme: light;
+
   /* Customisation: the accent hue (336 = MEW's rose) and the tint
      (0 drops the accent to grey). Set by the Appearance settings. */
   --hue: 336;
@@ -7,7 +11,9 @@
   /* The app's original light theme, applied to the PokeCenter layout. */
   --bg-body: hsl(0, 0%, 97%);
   --bg-grid: hsl(0, 0%, 90%);
-  --bg-sidebar: hsl(0, 0%, 95%);
+  /* Recessed chrome for dense tools (the Pack Editor's bars), one step below
+     the panel surface so their strips read as part of the window, not a card. */
+  --bg-chrome: hsl(0, 0%, 95%);
   --bg-surface: #ffffff;
   --bg-input: hsl(0, 0%, 96%);
   --bg-hover-1: hsl(0, 0%, 93%);
@@ -25,13 +31,15 @@
   --border-strong: hsl(0, 0%, 80%);
   --border-focus: hsl(var(--hue), calc(60% * var(--tint)), 55%);
   --text-primary: hsl(0, 0%, 10%);
-  --text-secondary: hsl(0, 0%, 35%);
-  --text-muted: hsl(0, 0%, 45%);
-  --text-muted2: hsl(0, 0%, 50%);
-  --text-desc: hsl(0, 0%, 52%);
-  --text-dim: hsl(0, 0%, 58%);
-  --text-faint: hsl(0, 0%, 65%);
-  --text-version: hsl(var(--hue), calc(40% * var(--tint)), 55%);
+  --text-secondary: hsl(0, 0%, 32%);
+  /* The muted ramp is read on white panels and on the grey input/row surfaces,
+     so every step stays at 4.5:1 there at caption size instead of washing out. */
+  --text-muted: hsl(0, 0%, 40%);
+  --text-muted2: hsl(0, 0%, 41%);
+  --text-desc: hsl(0, 0%, 42%);
+  --text-dim: hsl(0, 0%, 43%);
+  --text-faint: hsl(0, 0%, 44%);
+  --text-version: hsl(var(--hue), calc(40% * var(--tint)), 48%);
   --accent: hsl(var(--hue), calc(57% * var(--tint)), 60%);
   --accent-dark: hsl(var(--hue), calc(55% * var(--tint)), 38%);
   --accent-soft: hsla(var(--hue), calc(60% * var(--tint)), 65%, 0.12);
@@ -46,7 +54,6 @@
   --swal-border: hsl(0, 0%, 85%);
   --scrollbar-track: hsl(0, 0%, 93%);
   --scrollbar-thumb: hsl(0, 0%, 80%);
-  --scrollbar-thumb-hover: hsl(0, 0%, 70%);
   --preview-checker-a: hsl(0, 0%, 88%);
   --preview-checker-b: hsl(0, 0%, 91%);
 
@@ -57,11 +64,46 @@
   --panel-ring: hsl(0, 0%, 90%);
   --panel-shadow: 0 3px 0 rgba(0, 0, 0, 0.05), 0 6px 14px rgba(0, 0, 0, 0.07);
   /* Glass panels (Appearance > Backdrop) */
-  --glass-bg: rgba(255, 255, 255, 0.74);
+  /* Glass keeps a high alpha: a user backdrop can be bright, and the panels
+     still have to give their text a readable base. */
+  --glass-bg: rgba(255, 255, 255, 0.93);
   --glass-blur: 14px;
 
   --font-pixel: 'Segoe UI', system-ui, -apple-system, sans-serif;
   --font-body: 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+  /* Bedrock's colour codes were picked for a dark game screen, so cyan and
+     white vanish on a white panel. Each code is darkened just far enough to
+     read here; theme.css's dark block keeps the game's own colours. */
+  --bc-0: #000000;
+  --bc-1: #0000aa;
+  --bc-2: #008700;
+  --bc-3: #008181;
+  --bc-4: #aa0000;
+  --bc-5: #aa00aa;
+  --bc-6: #9f6a00;
+  --bc-7: #757575;
+  --bc-8: #555555;
+  --bc-9: #5555ff;
+  --bc-a: #008800;
+  --bc-b: #008282;
+  --bc-c: #ea0000;
+  --bc-d: #cf00cf;
+  --bc-e: #787800;
+  --bc-f: #757575;
+  --bc-g: #7b7703;
+  --bc-h: #9a685e;
+  --bc-i: #7c7373;
+  --bc-j: #443a3b;
+  --bc-m: #971607;
+  --bc-n: #a96147;
+  --bc-p: #907117;
+  --bc-q: #0e872e;
+  --bc-s: #1f8275;
+  --bc-t: #21497b;
+  --bc-u: #9757c4;
+  --bc-v: #ba5910;
+  --bc-w: #1e6aff;
 }
 
 /* Fern-style "neutral colours": no tint, so the accent turns grey. */
@@ -75,10 +117,12 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
+
   /* The app's original dark theme, applied to the PokeCenter layout. */
   --bg-body: hsl(0, 0%, 2%);
   --bg-grid: hsl(0, 0%, 8%);
-  --bg-sidebar: hsl(0, 0%, 3%);
+  --bg-chrome: hsl(0, 0%, 3%);
   --bg-surface: hsl(0, 0%, 4%);
   --bg-input: hsl(0, 0%, 5%);
   --bg-hover-1: hsl(0, 0%, 8%);
@@ -89,19 +133,21 @@
   --bg-hover-6: hsl(0, 0%, 16%);
   --bg-checker-a: hsl(0, 0%, 15%);
   --bg-checker-b: hsl(0, 0%, 10%);
-  --border-subtle: hsl(0, 0%, 8%);
-  --border-default: hsl(0, 0%, 10%);
-  --border-light: hsl(0, 0%, 12%);
-  --border-medium: hsl(0, 0%, 15%);
-  --border-strong: hsl(0, 0%, 20%);
+  --border-subtle: hsl(0, 0%, 12%);
+  --border-default: hsl(0, 0%, 15%);
+  --border-light: hsl(0, 0%, 17%);
+  --border-medium: hsl(0, 0%, 20%);
+  --border-strong: hsl(0, 0%, 25%);
   --border-focus: hsl(var(--hue), calc(60% * var(--tint)), 55%);
   --text-primary: #ffffff;
-  --text-secondary: hsl(0, 0%, 80%);
-  --text-muted: hsl(0, 0%, 60%);
-  --text-muted2: hsl(0, 0%, 55%);
-  --text-desc: hsl(0, 0%, 50%);
-  --text-dim: hsl(0, 0%, 40%);
-  --text-faint: hsl(0, 0%, 30%);
+  --text-secondary: hsl(0, 0%, 82%);
+  /* The muted ramp is read on near-black panels, so it stays light enough that
+     descriptions, dates and hints never wash out at panel size. */
+  --text-muted: hsl(0, 0%, 66%);
+  --text-muted2: hsl(0, 0%, 62%);
+  --text-desc: hsl(0, 0%, 64%);
+  --text-dim: hsl(0, 0%, 60%);
+  --text-faint: hsl(0, 0%, 52%);
   --text-version: hsl(var(--hue), calc(50% * var(--tint)), 65%);
   --accent: hsl(var(--hue), calc(71% * var(--tint)), 69%);
   --accent-dark: hsl(var(--hue), calc(60% * var(--tint)), 35%);
@@ -117,7 +163,6 @@
   --swal-border: hsl(0, 0%, 15%);
   --scrollbar-track: hsl(0, 0%, 5%);
   --scrollbar-thumb: hsl(0, 0%, 20%);
-  --scrollbar-thumb-hover: hsl(0, 0%, 30%);
   --preview-checker-a: hsl(0, 0%, 15%);
   --preview-checker-b: hsl(0, 0%, 10%);
 
@@ -127,6 +172,38 @@
   --panel-ring: hsl(0, 0%, 12%);
   --panel-shadow: 0 3px 0 rgba(0, 0, 0, 0.35), 0 6px 14px rgba(0, 0, 0, 0.35);
   /* Glass panels (Appearance > Backdrop) */
-  --glass-bg: rgba(12, 12, 14, 0.66);
+  --glass-bg: rgba(12, 12, 14, 0.88);
   --glass-blur: 14px;
+
+  /* Bedrock's own colours, lifted where the game's dark codes disappear on a
+     near-black panel. */
+  --bc-0: #7a7a7a;
+  --bc-1: #6767ff;
+  --bc-2: #00aa00;
+  --bc-3: #00aaaa;
+  --bc-4: #f50000;
+  --bc-5: #d900d9;
+  --bc-6: #ffaa00;
+  --bc-7: #c6c6c6;
+  --bc-8: #7a7a7a;
+  --bc-9: #6767ff;
+  --bc-a: #55ff55;
+  --bc-b: #55ffff;
+  --bc-c: #ff5555;
+  --bc-d: #ff55ff;
+  --bc-e: #ffff55;
+  --bc-f: #ffffff;
+  --bc-g: #ddd605;
+  --bc-h: #e3d4d1;
+  --bc-i: #cecaca;
+  --bc-j: #8a7678;
+  --bc-m: #ef230b;
+  --bc-n: #b4684d;
+  --bc-p: #deb12d;
+  --bc-q: #119f36;
+  --bc-s: #2cbaa8;
+  --bc-t: #3c7bcb;
+  --bc-u: #9d61c8;
+  --bc-v: #eb7114;
+  --bc-w: #8cb3ff;
 }

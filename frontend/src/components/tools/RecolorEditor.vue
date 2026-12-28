@@ -3446,7 +3446,7 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
   padding: 0.6rem 1rem;
   border-bottom: 1px solid var(--border-default);
-  background: var(--bg-sidebar);
+  background: var(--bg-chrome);
   flex-shrink: 0;
 }
 
@@ -3571,7 +3571,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.3rem;
   padding: 0.5rem 0;
-  background: var(--bg-sidebar);
+  background: var(--bg-chrome);
   border-right: 1px solid var(--border-subtle);
   overflow-y: auto;
 }
@@ -3679,7 +3679,7 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-sidebar);
+  background: var(--bg-chrome);
   border-right: 1px solid var(--border-subtle);
   min-height: 0;
 }
@@ -3821,7 +3821,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 1rem;
   padding: 0.4rem 0.8rem;
-  background: var(--bg-sidebar);
+  background: var(--bg-chrome);
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
   flex-wrap: wrap;
@@ -4322,7 +4322,7 @@ onBeforeUnmount(() => {
   padding: 0.25rem 0.8rem;
   font-size: 0.68rem;
   color: var(--text-dim);
-  background: var(--bg-sidebar);
+  background: var(--bg-chrome);
   border-top: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
@@ -4450,7 +4450,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 0.3rem;
   padding: 0.35rem 0.8rem;
-  background: var(--bg-sidebar);
+  background: var(--bg-chrome);
   border-bottom: 1px solid var(--border-subtle);
   overflow-x: auto;
   flex-shrink: 0;
@@ -4533,7 +4533,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-sidebar);
+  background: var(--bg-chrome);
   border-bottom: 1px solid var(--border-subtle);
   touch-action: none;
 }

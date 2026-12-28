@@ -291,19 +291,9 @@ onMounted(() => {
   gap: 0.5rem;
   padding-right: 0.25rem;
   min-height: 0;
-}
-
-.ai-pack-grid::-webkit-scrollbar {
-  width: 6px;
-}
-
-.ai-pack-grid::-webkit-scrollbar-track {
-  background: var(--scrollbar-track);
-}
-
-.ai-pack-grid::-webkit-scrollbar-thumb {
-  background: var(--scrollbar-thumb);
-  border-radius: 3px;
+  /* Thin and trackless, so the list edge shows the pack columns, not a band. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
 .ai-pack-card {

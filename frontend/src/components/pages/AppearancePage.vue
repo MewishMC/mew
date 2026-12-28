@@ -734,7 +734,7 @@ function onAppearanceFile(event) {
   width: 96px;
   flex-shrink: 0;
   padding: 8px 6px;
-  background: var(--bg-sidebar);
+  background: var(--bg-surface);
   border-right: 1px solid var(--border-subtle);
 }
 

@@ -607,13 +607,6 @@ async function createPack() {
   max-width: 580px;
 }
 
-.card-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin-bottom: 0.75rem;
-  color: var(--accent);
-}
-
 .card-desc {
   font-size: 0.875rem;
   color: var(--text-desc);

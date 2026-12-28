@@ -2713,7 +2713,7 @@ watch(() => props.openPackReq, (req) => {
 
 .pv-card-size {
   font-size: 0.6rem;
-  color: var(--text-faint);
+  color: var(--text-muted);
   margin-top: 0.1rem;
 }
 

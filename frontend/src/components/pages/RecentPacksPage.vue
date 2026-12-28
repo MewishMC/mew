@@ -104,7 +104,7 @@ onUnmounted(() => {
 
 .rp-desc {
   font-size: 0.875rem;
-  color: var(--text-desc);
+  color: var(--text-muted);
   margin: 0 0 0.6rem;
 }
 
@@ -114,13 +114,13 @@ onUnmounted(() => {
   align-items: center;
   gap: 0.5rem;
   padding: 1.5rem 0 0.5rem;
-  color: var(--text-dim);
+  color: var(--text-muted);
   font-size: 0.85rem;
 }
 
 .rp-empty i {
   font-size: 2rem;
-  color: var(--text-faint);
+  color: var(--text-dim);
 }
 
 .rp-list {
@@ -169,7 +169,7 @@ onUnmounted(() => {
 
 .rp-date {
   font-size: 0.75rem;
-  color: var(--text-dim);
+  color: var(--text-muted);
   margin-left: auto;
   flex-shrink: 0;
 }

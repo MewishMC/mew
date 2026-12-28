@@ -234,7 +234,7 @@ async function cancelPorter() {
 </script>
 
 <template>
-  <div class="page active-page folderporter-page">
+  <div class="page active-page folderporter-page porter-page">
     <div class="porter-card">
       <h2 class="card-title">Multi-Pack Porter</h2>
       <p class="card-desc">Drop an archive of packs or paste a MediaFire, Google Drive or MEGA folder link &mdash; porting starts automatically, no buttons.</p>
@@ -314,139 +314,13 @@ async function cancelPorter() {
   align-items: center;
 }
 
+/* The card's surface, ring and title strip come from the shared panel rules in
+   style.css; only this page's sizing belongs here. */
 .porter-card {
-  border: 1px solid var(--border-default);
-  background: var(--bg-body);
   padding: 1.5rem;
   width: 100%;
   max-width: 480px;
 }
-
-.card-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-  color: var(--accent);
-}
-
-.card-desc {
-  font-size: 0.875rem;
-  color: var(--text-desc);
-  margin-bottom: 1rem;
-}
-
-.drop-zone {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px dashed var(--border-strong);
-  border-radius: 8px;
-  padding: 2rem;
-  cursor: pointer;
-  transition: all 0.2s;
-  min-height: 120px;
-}
-
-.drop-zone:hover, .drop-zone.drag-over {
-  border-color: var(--accent);
-  background: var(--accent-glow);
-}
-
-.drop-zone-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4rem;
-}
-
-.drop-icon {
-  width: 28px;
-  height: 28px;
-  color: var(--accent);
-}
-
-.drop-hint {
-  font-size: 0.8rem;
-  color: var(--text-dim);
-}
-
-.drop-sub {
-  font-size: 0.72rem;
-  color: var(--text-dim);
-  opacity: 0.7;
-}
-
-.file-info-box {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-  pointer-events: none;
-}
-
-.file-info-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.file-info-name {
-  font-size: 0.85rem;
-  color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.file-info-size {
-  font-size: 0.75rem;
-  background: var(--bg-input);
-  color: var(--text-primary);
-  padding: 0.15rem 0.5rem;
-  border-radius: 4px;
-  flex-shrink: 0;
-}
-
-.url-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 1rem;
-  background: var(--bg-input);
-  border: 1px solid var(--border-focus);
-  border-radius: 6px;
-  padding: 0 0.75rem;
-}
-
-.url-row:focus-within {
-  border-color: var(--accent);
-}
-
-.url-icon {
-  color: var(--text-dim);
-  font-size: 0.8rem;
-  flex-shrink: 0;
-}
-
-.url-input {
-  flex: 1;
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  font-size: 0.875rem;
-  padding: 0.6rem 0;
-  outline: none;
-  min-width: 0;
-}
-
-.card-hint {
-  font-size: 0.75rem;
-  color: var(--text-dim);
-  margin-top: 0.5rem;
-}
-
-.hidden { display: none; }
 
 .progress-track {
   width: 100%;

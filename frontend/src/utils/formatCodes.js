@@ -1,34 +1,9 @@
-const BEDROCK_COLORS = {
-  '0': '#000000',
-  '1': '#0000AA',
-  '2': '#00AA00',
-  '3': '#00AAAA',
-  '4': '#AA0000',
-  '5': '#AA00AA',
-  '6': '#FFAA00',
-  '7': '#C6C6C6',
-  '8': '#555555',
-  '9': '#5555FF',
-  'a': '#55FF55',
-  'b': '#55FFFF',
-  'c': '#FF5555',
-  'd': '#FF55FF',
-  'e': '#FFFF55',
-  'f': '#FFFFFF',
-  'g': '#DDD605',
-  'h': '#E3D4D1',
-  'i': '#CECACA',
-  'j': '#443A3B',
-  'm': '#971607',
-  'n': '#B4684D',
-  'p': '#DEB12D',
-  'q': '#119F36',
-  's': '#2CBAA8',
-  't': '#21497B',
-  'u': '#9A5CC6',
-  'v': '#EB7114',
-  'w': '#8CB3FF',
-}
+// The codes theme.css gives a readable colour to (--bc-0 … --bc-w). The light
+// and dark palettes live there, so a coded name reads the same in every tool
+// and follows the theme instead of Minecraft's dark-screen colours.
+// 0-9, a-f, then Bedrock's extra colour codes g-j, m, n, p, q, s-w. The format
+// codes k, l, o and r are handled separately and are not colours.
+const BEDROCK_CODES = new Set('0123456789abcdefghijmnpqstuvw'.split(''))
 
 function escapeHtml(str) {
   return str
@@ -41,7 +16,7 @@ export function parseBedrockCodes(text) {
   if (!text) return ''
 
   let result = ''
-  let currentColor = null
+  let currentCode = null
   let isBold = false
   let isItalic = false
   let i = 0
@@ -52,29 +27,29 @@ export function parseBedrockCodes(text) {
     if (ch === '\u00A7' && i + 1 < text.length) {
       const code = text[i + 1].toLowerCase()
 
-      if (BEDROCK_COLORS[code]) {
-        if (currentColor || isBold || isItalic) result += '</span>'
-        currentColor = BEDROCK_COLORS[code]
+      if (BEDROCK_CODES.has(code)) {
+        if (currentCode || isBold || isItalic) result += '</span>'
+        currentCode = code
         isBold = false
         isItalic = false
-        result += `<span style="color:${currentColor}">`
+        result += `<span style="${colorStyle(currentCode)}">`
         i += 2
         continue
       }
 
       if (code === 'l') {
-        if (currentColor || isBold || isItalic) result += '</span>'
+        if (currentCode || isBold || isItalic) result += '</span>'
         isBold = true
-        const style = buildStyle(currentColor, isBold, isItalic)
+        const style = buildStyle(currentCode, isBold, isItalic)
         result += `<span style="${style}">`
         i += 2
         continue
       }
 
       if (code === 'o') {
-        if (currentColor || isBold || isItalic) result += '</span>'
+        if (currentCode || isBold || isItalic) result += '</span>'
         isItalic = true
-        const style = buildStyle(currentColor, isBold, isItalic)
+        const style = buildStyle(currentCode, isBold, isItalic)
         result += `<span style="${style}">`
         i += 2
         continue
@@ -86,8 +61,8 @@ export function parseBedrockCodes(text) {
       }
 
       if (code === 'r') {
-        if (currentColor || isBold || isItalic) result += '</span>'
-        currentColor = null
+        if (currentCode || isBold || isItalic) result += '</span>'
+        currentCode = null
         isBold = false
         isItalic = false
         i += 2
@@ -109,14 +84,18 @@ export function parseBedrockCodes(text) {
     i++
   }
 
-  if (currentColor || isBold || isItalic) result += '</span>'
+  if (currentCode || isBold || isItalic) result += '</span>'
 
   return result
 }
 
-function buildStyle(color, bold, italic) {
+function colorStyle(code) {
+  return `color:var(--bc-${code})`
+}
+
+function buildStyle(code, bold, italic) {
   const parts = []
-  if (color) parts.push(`color:${color}`)
+  if (code) parts.push(colorStyle(code))
   if (bold) parts.push('font-weight:bold')
   if (italic) parts.push('font-style:italic')
   return parts.join(';')
