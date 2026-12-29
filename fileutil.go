@@ -203,7 +203,6 @@ func copyFile(src, dst string) error {
 	return err
 }
 
-
 func createZipFromFolder(srcDir, zipPath string) error {
 	outFile, err := createOutputFile(zipPath)
 	if err != nil {

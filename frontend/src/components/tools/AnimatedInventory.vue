@@ -129,11 +129,6 @@ function cancelGif() {
   isStaticImage.value = false
 }
 
-function cancelOverlay() {
-  overlayFile.value = null
-  showOverlayInfo.value = false
-}
-
 function popup(title, text, icon) {
   Swal.mixin({
     customClass: { popup: 'swal-custom-popup', confirmButton: 'custom-confirm-btn' },
@@ -185,10 +180,6 @@ function closeInstallMenu() {
 function confirmMerge() {
   mergeTargets.value = draftTargets.value.map(t => ({ ...t }))
   showDrawer.value = false
-}
-
-function unselectAll() {
-  draftTargets.value = []
 }
 
 function matchesQuery(p) {
@@ -806,20 +797,6 @@ async function createPack() {
   color: var(--text-desc);
 }
 
-.ai-unselect-all {
-  background: none;
-  border: none;
-  color: #aaa;
-  cursor: pointer;
-  font-size: 0.8rem;
-  padding: 0;
-  text-decoration: underline;
-}
-
-.ai-unselect-all:hover {
-  color: #ddd;
-}
-
 .ai-checkbox {
   display: flex;
   align-items: center;
@@ -1014,18 +991,6 @@ async function createPack() {
   word-break: break-all;
   background: var(--bg-input);
   padding: 0.35rem 0.5rem;
-}
-
-.ai-drawer-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.25rem;
-}
-
-.ai-drawer-count {
-  font-size: 0.8rem;
-  color: var(--text-secondary);
 }
 
 .ai-drawer-empty {

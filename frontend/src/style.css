@@ -61,9 +61,7 @@ img {
 .pv-card,
 .pv-item-card,
 .skyconv-card,
-.jui-panel,
 .ai-pack-card,
-.changelog-section,
 .installed-section,
 .progress-notification,
 .ap-card,
@@ -89,23 +87,6 @@ img {
   background: var(--bg-surface) !important;
   border: 2px solid var(--bg-surface) !important;
   border-radius: 6px !important;
-  box-shadow: 0 0 0 2px var(--panel-ring), var(--panel-shadow) !important;
-}
-
-/* Page headers that sit straight on the page background get their own surface,
-   so a custom backdrop image can't wash the heading out. */
-.page-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  width: 100%;
-  max-width: 100%;
-  padding: 1.1rem 1.75rem;
-  margin-bottom: 1.5rem;
-  background: var(--bg-surface) !important;
-  border: 2px solid var(--bg-surface) !important;
-  border-radius: 10px !important;
   box-shadow: 0 0 0 2px var(--panel-ring), var(--panel-shadow) !important;
 }
 
@@ -233,12 +214,6 @@ img {
   min-width: 0;
 }
 
-.porter-page .card-hint {
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  margin-top: 0.5rem;
-}
-
 /* Panel title strips: every card opens with the same pink bar as the Home
    cards, so the single-card tools, Settings and Appearance read alike. The
    bar is lit from above and sits on a darker lip, so it reads as a raised
@@ -303,7 +278,6 @@ button {
 .mt-btn,
 .pc-btn,
 .mt-icon-btn,
-.jui-btn,
 .re-btn,
 .re-tool-btn,
 .pv-mat-btn,
@@ -315,7 +289,6 @@ button {
 .info-link-btn,
 .custom-cancel-btn,
 .pn-cancel,
-.toggle-btn,
 .ap-btn,
 .seg button,
 .mode-tab {
@@ -334,7 +307,6 @@ button {
 .btn-contact:hover,
 .mt-btn:hover,
 .pc-btn:hover,
-.jui-btn:hover,
 .re-btn:hover,
 .re-tool-btn:hover,
 .pv-mat-btn:hover,
@@ -343,7 +315,6 @@ button {
 .info-link-btn:hover,
 .custom-cancel-btn:hover,
 .pn-cancel:hover,
-.toggle-btn:hover,
 .ap-btn:hover,
 .seg button:hover,
 .mode-tab:hover {
@@ -355,7 +326,6 @@ button {
 .btn-contact:active,
 .mt-btn:active,
 .pc-btn:active,
-.jui-btn:active,
 .re-btn:active,
 .re-tool-btn:active,
 .pv-mat-btn:active,
@@ -364,7 +334,6 @@ button {
 .info-link-btn:active,
 .custom-cancel-btn:active,
 .pn-cancel:active,
-.toggle-btn:active,
 .ap-btn:active,
 .seg button:active,
 .mode-tab:active {
@@ -375,7 +344,6 @@ button {
 .btn-main,
 .mt-btn-primary,
 .pc-btn-primary,
-.jui-btn-primary,
 .custom-confirm-btn,
 .info-update-btn {
   background: var(--accent) !important;
@@ -391,7 +359,6 @@ button {
 .btn-main:hover,
 .mt-btn-primary:hover,
 .pc-btn-primary:hover,
-.jui-btn-primary:hover,
 .custom-confirm-btn:hover,
 .info-update-btn:hover {
   filter: brightness(1.06);
@@ -400,7 +367,6 @@ button {
 .btn-main:active,
 .mt-btn-primary:active,
 .pc-btn-primary:active,
-.jui-btn-primary:active,
 .custom-confirm-btn:active,
 .info-update-btn:active {
   transform: translateY(2px);
@@ -410,11 +376,9 @@ button {
 .btn-main:disabled,
 .mt-btn-primary:disabled,
 .pc-btn-primary:disabled,
-.jui-btn-primary:disabled,
 .btn-main:disabled:hover,
 .mt-btn-primary:disabled:hover,
-.pc-btn-primary:disabled:hover,
-.jui-btn-primary:disabled:hover {
+.pc-btn-primary:disabled:hover {
   opacity: 0.55;
   cursor: not-allowed;
   filter: none;
@@ -561,8 +525,6 @@ body::before {
 /* The rail is deliberately not glass: a translucent navigation over a user
    backdrop image lets the photo (or a bright patch of it) bleed through the
    labels, so the rail keeps the solid surface while the panels go glass. */
-:root[data-glass="1"] .suite-hero,
-:root[data-glass="1"] .page-hero,
 :root[data-glass="1"] .page-bar-card,
 
 :root[data-glass="1"] .home-card,
@@ -575,9 +537,7 @@ body::before {
 :root[data-glass="1"] .pv-card,
 :root[data-glass="1"] .pv-item-card,
 :root[data-glass="1"] .skyconv-card,
-:root[data-glass="1"] .jui-panel,
 :root[data-glass="1"] .ai-pack-card,
-:root[data-glass="1"] .changelog-section,
 :root[data-glass="1"] .installed-section,
 :root[data-glass="1"] .pv-shell,
 :root[data-glass="1"] .progress-notification,

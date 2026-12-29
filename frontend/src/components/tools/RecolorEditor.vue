@@ -98,7 +98,6 @@ const tolerance = ref(20)
 const gradientMode = ref('linear')
 
 const selMask = ref(null)
-const selRect = ref(null)
 const selDrag = ref(null)
 let selBase = null
 let selAdditive = false
@@ -3473,7 +3472,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.re-top-actions, .re-zoom, .re-modal-actions, .re-re-row {
+.re-top-actions, .re-zoom, .re-modal-actions {
   display: flex;
   align-items: center;
   gap: 0.4rem;

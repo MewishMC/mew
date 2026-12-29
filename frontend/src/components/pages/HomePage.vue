@@ -205,14 +205,6 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-.recent-title {
-  font-family: var(--font-pixel);
-  font-size: 0.95rem;
-  font-weight: 700;
-  color: var(--accent);
-  margin-bottom: 0.75rem;
-}
-
 .recent-list {
   display: flex;
   flex-direction: column;
