@@ -867,9 +867,9 @@ watch(() => props.active, (val) => {
 }
 
 .mt-source-tab.active {
-  background: transparent;
-  color: var(--accent-dark);
-  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent-dark);
 }
 
 .mt-list-filter {

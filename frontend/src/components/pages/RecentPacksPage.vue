@@ -129,25 +129,18 @@ onUnmounted(() => {
   flex-direction: column;
 }
 
-/* Flat rows inside the card: the shared panel styling would nest a card in a
-   card and spill past the box, so it is reset here. */
 .rp-entry {
-  background: transparent !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  padding: 0.55rem 0;
+  padding: 0.7rem 0;
 }
 
 .rp-entry + .rp-entry {
-  border-top: 1px solid var(--border-subtle) !important;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .rp-header {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.3rem;
 }
 
 .rp-icon {

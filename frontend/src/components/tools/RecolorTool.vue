@@ -563,6 +563,8 @@ watch(() => props.active, (isActive) => {
   gap: 0.75rem;
   max-height: 380px;
   overflow-y: auto;
+  /* Room for the cards' ring and hover lift, which scrolling would clip. */
+  padding: 4px 2px;
 }
 
 .pv-card {
