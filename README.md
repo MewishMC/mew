@@ -27,7 +27,7 @@ Grab `mew.exe` from the [latest release](https://github.com/MewishMC/mew/release
 
 | | Tool | What it does |
 | :---: | --- | --- |
-| <img src=".github/images/icons/porter.png" width="48" alt=""> | **Pack Porter** | Convert Java packs (`.zip` / `.rar`) to Bedrock `.mcpack` files, or paste a MediaFire, Google Drive, MEGA or Modrinth link |
+| <img src=".github/images/icons/porter.png" width="48" alt=""> | **Pack Porter** | Convert Java packs (`.zip` / `.rar`) to Bedrock `.mcpack` files, or Bedrock packs to Java 1.8.9 through 1.21.11. Drop a file or paste a MediaFire, Google Drive, MEGA or Modrinth link |
 | <img src=".github/images/icons/multi.png" width="48" alt=""> | **Multi-Pack Porter** | Batch convert whole folders at once, including MediaFire, Google Drive and MEGA folder links |
 | <img src=".github/images/icons/recolor.png" width="48" alt=""> | **Pack Editor** | Recolor textures with hue, saturation and brightness sliders, or paint on them directly |
 | <img src=".github/images/icons/sky.png" width="48" alt=""> | **Sky Converter** | Turn any 360° sky image into a working Bedrock sky, or port a Java sky directly |

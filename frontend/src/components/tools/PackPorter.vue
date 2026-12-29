@@ -1,10 +1,40 @@
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from 'vue'
-import { PortPack, PortPackFromURL } from '../../../wailsjs/go/main/App'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { PortPack, PortPackFromURL, PortPackToJava, PortPackToJavaFromURL, JavaVersions } from '../../../wailsjs/go/main/App'
 import { EventsOn } from '../../../wailsjs/runtime/runtime'
 
 import { progressStore, startPort, updateFromEvent, finish, clearProgress } from '../../utils/progressStore'
 const props = defineProps({ active: Boolean })
+
+const javaVersions = ref([])
+const javaVersion = ref(localStorage.getItem('packporter-java-version') || '1.8.9')
+watch(javaVersion, v => localStorage.setItem('packporter-java-version', v))
+
+const directions = [
+  {
+    value: 'bedrock',
+    label: 'Java to Bedrock',
+    accept: '.zip,.rar',
+    hint: 'Drop .zip or .rar here',
+    desc: 'Drop a .zip/.rar pack or paste a MediaFire, Google Drive, MEGA or Modrinth link \u2014 porting starts automatically, no buttons.',
+    link: '...or paste a MediaFire, Google Drive, MEGA or Modrinth link',
+    port: PortPack,
+    portUrl: PortPackFromURL,
+  },
+  {
+    value: 'java',
+    label: 'Bedrock to Java',
+    accept: '.mcpack,.mcaddon,.zip',
+    hint: 'Drop .mcpack or .zip here',
+    desc: 'Drop a Bedrock pack or paste a MediaFire, Google Drive or MEGA link. Pick the Java version you play first. Custom skies need OptiFine.',
+    link: '...or paste a MediaFire, Google Drive or MEGA link',
+    port: (data, name) => PortPackToJava(data, name, javaVersion.value),
+    portUrl: (link) => PortPackToJavaFromURL(link, javaVersion.value),
+  },
+]
+const direction = ref('bedrock')
+const current = computed(() => directions.find(d => d.value === direction.value))
+
 const file = ref(null)
 const fileName = ref('')
 const fileSize = ref('')
@@ -86,9 +116,9 @@ async function startFilePort(selectedFile) {
   try {
     const buffer = await selectedFile.arrayBuffer()
     const bytes = new Uint8Array(buffer)
-    await PortPack(Array.from(bytes), selectedFile.name)
+    await current.value.port(Array.from(bytes), selectedFile.name)
   } catch (err) {
-    console.error('[PackPorter] PortPack error:', err)
+    console.error('[PackPorter] port error:', err)
     popup('Error', err.toString(), 'error')
     startedPort.value = false
     clearProgress()
@@ -105,9 +135,9 @@ async function startUrlPort(raw) {
   startedPort.value = true
   startPort('packporter', 'Starting...')
   try {
-    await PortPackFromURL(trimmed)
+    await current.value.portUrl(trimmed)
   } catch (err) {
-    console.error('[PackPorter] PortPackFromURL error:', err)
+    console.error('[PackPorter] port from link error:', err)
     popup('Error', err.toString(), 'error')
     startedPort.value = false
     clearProgress()
@@ -119,6 +149,10 @@ let progressHandler = null
 const isMounted = ref(false)
 
 onMounted(() => {
+  JavaVersions().then((list) => {
+    javaVersions.value = list
+    if (!list.some(v => v.id === javaVersion.value)) javaVersion.value = list[0].id
+  }).catch(err => console.error('[PackPorter] version list error:', err))
   isMounted.value = true
   progressHandler = EventsOn('progress', (data) => {
     if (!isMounted.value || !startedPort.value) return
@@ -190,12 +224,23 @@ watch(() => props.active, (active) => {
   <div class="page active-page packporter-page porter-page">
     <div class="porter-card">
       <h2 class="card-title">Port Pack</h2>
-      <p class="card-desc">Drop a .zip/.rar pack or paste a MediaFire, Google Drive, MEGA or Modrinth link &mdash; porting starts automatically, no buttons.</p>
+      <p class="card-desc">{{ current.desc }}</p>
 
       <div v-if="!showProgress">
+        <div class="mode-tabs">
+          <button v-for="d in directions" :key="d.value" type="button"
+                  :class="['mode-tab', { active: direction === d.value }]"
+                  :disabled="startedPort" @click="direction = d.value">{{ d.label }}</button>
+        </div>
+        <label v-if="direction === 'java'" class="version-row">
+          <span>Java version</span>
+          <select v-model="javaVersion" class="version-select" :disabled="startedPort">
+            <option v-for="v in javaVersions" :key="v.id" :value="v.id">{{ v.label }}</option>
+          </select>
+        </label>
         <label ref="dropZone" class="drop-zone"
                @drop="onDrop" @dragover="onDragOver" @dragleave="onDragLeave">
-          <input type="file" accept=".zip,.rar" class="hidden" @change="onFileChange" />
+          <input type="file" :accept="current.accept" class="hidden" @change="onFileChange" />
 
           <div v-if="!file" class="drop-zone-inner">
             <svg stroke="currentColor" fill="none" stroke-width="2" viewBox="0 0 24 24"
@@ -204,7 +249,7 @@ watch(() => props.active, (active) => {
               <polyline points="17 8 12 3 7 8"></polyline>
               <line x1="12" x2="12" y1="3" y2="15"></line>
             </svg>
-            <span class="drop-hint">Drop .zip or .rar here</span>
+            <span class="drop-hint">{{ current.hint }}</span>
             <span class="drop-sub">or click to browse</span>
           </div>
 
@@ -220,7 +265,7 @@ watch(() => props.active, (active) => {
         <div class="url-row">
           <i class="fa fa-link url-icon"></i>
           <input v-model="url" type="text"
-                 placeholder="...or paste a MediaFire, Google Drive, MEGA or Modrinth link"
+                 :placeholder="current.link"
                  class="url-input" @paste="onUrlPaste" @keyup.enter="onUrlEnter" />
         </div>
       </div>
@@ -260,6 +305,31 @@ watch(() => props.active, (active) => {
   padding: 1.5rem;
   width: 100%;
   max-width: 480px;
+}
+
+.mode-tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin-bottom: 0.9rem;
+}
+
+.mode-tab {
+  flex: 1;
+}
+
+.mode-tab:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.version-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
 }
 
 .btn-cancel {

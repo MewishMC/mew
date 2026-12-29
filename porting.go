@@ -452,36 +452,46 @@ func (a *App) portRarPack(rarBytes []byte, fileName string) (string, error) {
 	return strings.Join(results, ", "), nil
 }
 
-func (a *App) PortPackFromURL(url string) (string, error) {
+// downloadPack fetches the single file behind a pasted link, reporting what went
+// wrong as progress. Folder links are for the Multi-Pack Porter.
+func (a *App) downloadPack(url string) ([]byte, string, error) {
 	url = strings.TrimSpace(url)
-	a.logDebug(fmt.Sprintf("PortPackFromURL called: url=%s", url))
+	a.logDebug(fmt.Sprintf("downloadPack called: url=%s", url))
 	if url == "" {
-		return "", fmt.Errorf("no URL provided")
+		return nil, "", fmt.Errorf("no URL provided")
 	}
 
 	if gdrive.IsDriveFolderURL(url) {
-		a.logDebug("Rejected: Google Drive folder link pasted into PortPackFromURL")
+		a.logDebug("Rejected: Google Drive folder link pasted into downloadPack")
 		a.emitProgress("Error", "That is a Google Drive folder link. Paste it into the Multi-Pack Porter to port every pack in it.", "error", "", 0, 0)
-		return "", fmt.Errorf("folder links can only be ported with the Multi-Pack Porter")
+		return nil, "", fmt.Errorf("folder links can only be ported with the Multi-Pack Porter")
 	}
 
 	if mega.IsMegaFolderURL(url) {
-		a.logDebug("Rejected: MEGA folder link pasted into PortPackFromURL")
+		a.logDebug("Rejected: MEGA folder link pasted into downloadPack")
 		a.emitProgress("Error", "That is a MEGA folder link. Paste it into the Multi-Pack Porter to port every pack in it.", "error", "", 0, 0)
-		return "", fmt.Errorf("folder links can only be ported with the Multi-Pack Porter")
+		return nil, "", fmt.Errorf("folder links can only be ported with the Multi-Pack Porter")
 	}
 
 	a.emitProgress("Downloading", "Fetching file from URL...", "info", "", 0, 0)
 	a.logDebug("Downloading from URL...")
 
-	data, filename, err := mediafire.DownloadFromURL(gdrive.ResolveDownloadURL(url))
+	data, filename, err := downloadLink(url)
 	if err != nil {
 		a.logDebug(fmt.Sprintf("Download failed: %v", err))
 		a.emitProgress("Error", fmt.Sprintf("Failed to download: %v", err), "error", "", 0, 0)
-		return "", fmt.Errorf("failed to download: %v", err)
+		return nil, "", fmt.Errorf("failed to download: %v", err)
 	}
 
 	a.logDebug(fmt.Sprintf("Downloaded: file=%s, size=%d bytes", filename, len(data)))
+	return data, filename, nil
+}
+
+func (a *App) PortPackFromURL(url string) (string, error) {
+	data, filename, err := a.downloadPack(url)
+	if err != nil {
+		return "", err
+	}
 
 	lower := strings.ToLower(filename)
 	if !isArchive(lower) {
