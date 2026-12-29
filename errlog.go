@@ -89,7 +89,6 @@ func formatError(prefix string, err error) string {
 	return fmt.Sprintf("%s: %s", prefix, strings.TrimSpace(err.Error()))
 }
 
-
 func debugLog(msg string) {
 	ts := time.Now().Format(errLogDateFmt)
 	formatted := fmt.Sprintf("[%s] %s", ts, msg)

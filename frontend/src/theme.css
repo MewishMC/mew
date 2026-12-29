@@ -10,7 +10,6 @@
 
   /* The app's original light theme, applied to the PokeCenter layout. */
   --bg-body: hsl(0, 0%, 97%);
-  --bg-grid: hsl(0, 0%, 90%);
   /* Recessed chrome for dense tools (the Pack Editor's bars), one step below
      the panel surface so their strips read as part of the window, not a card. */
   --bg-chrome: hsl(0, 0%, 95%);
@@ -21,9 +20,6 @@
   --bg-hover-3: hsl(0, 0%, 89%);
   --bg-hover-4: hsl(0, 0%, 87%);
   --bg-hover-5: hsl(0, 0%, 85%);
-  --bg-hover-6: hsl(0, 0%, 83%);
-  --bg-checker-a: hsl(0, 0%, 90%);
-  --bg-checker-b: hsl(0, 0%, 93%);
   --border-subtle: hsl(0, 0%, 92%);
   --border-default: hsl(0, 0%, 90%);
   --border-light: hsl(0, 0%, 88%);
@@ -47,11 +43,8 @@
   --accent-glow2: hsla(var(--hue), calc(60% * var(--tint)), 65%, 0.18);
   --accent-active-bg: hsla(var(--hue), calc(60% * var(--tint)), 65%, 0.12);
   --accent-border: hsla(var(--hue), calc(60% * var(--tint)), 65%, 0.5);
-  --accent-border2: hsla(var(--hue), calc(60% * var(--tint)), 65%, 0.4);
   --accent-light: hsl(var(--hue), calc(60% * var(--tint)), 50%);
-  --badge-bg: hsl(var(--hue), calc(60% * var(--tint)), 55%);
   --swal-bg: #ffffff;
-  --swal-border: hsl(0, 0%, 85%);
   --scrollbar-track: hsl(0, 0%, 93%);
   --scrollbar-thumb: hsl(0, 0%, 80%);
   --preview-checker-a: hsl(0, 0%, 88%);
@@ -121,7 +114,6 @@
 
   /* The app's original dark theme, applied to the PokeCenter layout. */
   --bg-body: hsl(0, 0%, 2%);
-  --bg-grid: hsl(0, 0%, 8%);
   --bg-chrome: hsl(0, 0%, 3%);
   --bg-surface: hsl(0, 0%, 4%);
   --bg-input: hsl(0, 0%, 5%);
@@ -130,9 +122,6 @@
   --bg-hover-3: hsl(0, 0%, 12%);
   --bg-hover-4: hsl(0, 0%, 14%);
   --bg-hover-5: hsl(0, 0%, 15%);
-  --bg-hover-6: hsl(0, 0%, 16%);
-  --bg-checker-a: hsl(0, 0%, 15%);
-  --bg-checker-b: hsl(0, 0%, 10%);
   --border-subtle: hsl(0, 0%, 12%);
   --border-default: hsl(0, 0%, 15%);
   --border-light: hsl(0, 0%, 17%);
@@ -156,11 +145,8 @@
   --accent-glow2: hsla(var(--hue), calc(60% * var(--tint)), 65%, 0.15);
   --accent-active-bg: hsla(var(--hue), calc(60% * var(--tint)), 25%, 1);
   --accent-border: hsl(var(--hue), calc(60% * var(--tint)), 40%);
-  --accent-border2: hsl(var(--hue), calc(60% * var(--tint)), 35%);
   --accent-light: hsl(var(--hue), calc(60% * var(--tint)), 70%);
-  --badge-bg: hsl(var(--hue), calc(60% * var(--tint)), 40%);
   --swal-bg: hsl(0, 0%, 5%);
-  --swal-border: hsl(0, 0%, 15%);
   --scrollbar-track: hsl(0, 0%, 5%);
   --scrollbar-thumb: hsl(0, 0%, 20%);
   --preview-checker-a: hsl(0, 0%, 15%);

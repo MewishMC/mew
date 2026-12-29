@@ -616,37 +616,4 @@ onMounted(loadSettings)
 .text-input::placeholder {
   color: var(--text-faint);
 }
-
-.bg-swatches {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.bg-swatch-skypack {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: 0.8rem;
-}
-.bg-swatch {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 8px;
-  border: 2px solid var(--border-strong);
-  cursor: pointer;
-  transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
-}
-
-.bg-swatch:hover {
-  transform: translateY(-1px);
-  border-color: var(--accent-light);
-}
-
-.bg-swatch.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
-}
 </style>

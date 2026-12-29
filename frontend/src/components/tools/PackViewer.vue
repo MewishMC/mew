@@ -127,7 +127,6 @@ const isDebug = ref(false)
 
 const showMemPanel = ref(true)
 const memLog = ref([])
-const memTimer = ref(null)
 const memLive = ref(null)
 
 const SKY_DEBUG_KEY = 'mew-sky-debug-config'
@@ -2602,14 +2601,6 @@ watch(() => props.openPackReq, (req) => {
   flex-shrink: 0;
 }
 
-.pv-toolbar-right {
-  position: absolute;
-  right: 1.5rem;
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
 .pv-search {
   display: flex;
   align-items: center;
@@ -3729,46 +3720,6 @@ watch(() => props.openPackReq, (req) => {
   white-space: nowrap;
 }
 
-.pv-bgbar-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
-.pv-bg-swatch-skypack {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  font-size: 0.8rem;
-}
-.pv-bg-swatch {
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border-radius: 8px;
-  border: 2px solid var(--border-subtle);
-  cursor: pointer;
-  transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
-}
-
-.pv-bg-swatch:hover:not(:disabled) {
-  transform: translateY(-1px);
-  border-color: var(--accent-light);
-}
-
-.pv-bg-swatch.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
-}
-
-.pv-bg-swatch:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
-
-.pv-bgbar-locked .pv-skybar-current i { margin-right: 0.25rem; }
-
 .pv-fs-overlay {
   position: fixed;
   inset: 0;
@@ -3964,11 +3915,6 @@ watch(() => props.openPackReq, (req) => {
   border: 1px solid rgba(120, 200, 120, 0.25);
   border-radius: 6px;
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-}
-
-.pv-mem-live .pv-mem-tag {
-  color: #7fdb8a;
-  font-weight: 600;
 }
 
 .pv-mem-row {

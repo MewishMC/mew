@@ -106,4 +106,3 @@ func (a *App) emitProgress(title, message, icon, fileName string, total, complet
 		"fileName":  fileName,
 	})
 }
-

@@ -2,7 +2,6 @@
 import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { EventsOn } from '../../../wailsjs/runtime/runtime'
 import {
-  PackHasUiScreens,
   GetPackAllUiResources,
   GetPackFile,
   GetVanillaUiFiles,
