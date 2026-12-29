@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.3.0
+
+Added Bedrock to Java porting, for Java 1.8.9 to 1.21.11.
+Added Pack Check, which explains and fixes packs that do not load.
+Fixed single MEGA and Modrinth links in the Pack Porter.
+Fixed the dark boxes behind Recent Packs and the Pack Editor with Glass on.
+Panels, text and scrollbars are easier to read.
+
 ## 3.2.0
 
 Added multi-select to the Pack Editor.
