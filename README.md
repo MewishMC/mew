@@ -1,28 +1,56 @@
-# MEW
+<div align="center">
 
-![MEW Logo](frontend/public/logo.png)
+<img src=".github/images/banner.png" width="100%" alt="MEW: Minecraft Bedrock texture packs, made easy">
 
-**Minecraft Bedrock Texture Pack Manager**
+<br>
 
-A desktop app built with [Wails](https://wails.io/) (Go + Vue 3) for converting, managing, and customizing Minecraft Bedrock texture packs.
+[![Latest release](https://img.shields.io/github/v/release/MewishMC/mew?style=for-the-badge&label=release&color=e879a8&labelColor=5b2145)](https://github.com/MewishMC/mew/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/MewishMC/mew/total?style=for-the-badge&color=b995ee&labelColor=5b2145)](https://github.com/MewishMC/mew/releases)
+[![Discord](https://img.shields.io/badge/discord-join-7ed9c3?style=for-the-badge&labelColor=5b2145&logo=discord&logoColor=white)](https://discord.gg/nv9GrqTVM3)
 
-## Features
+**Convert, preview and customize Minecraft Bedrock texture packs from one desktop app.**
 
-- **Pack Porter** — Convert Java texture packs (`.zip` / `.rar`) to Bedrock `.mcpack` files, or paste a MediaFire, Google Drive, MEGA or Modrinth link
-- **Multi-Pack Porter** — Batch convert entire folders of packs at once, including MediaFire, Google Drive and MEGA folder links
-- **Sky Converter** — Turn any 360° sky image into a working Bedrock sky, or port a Java sky directly
-- **Animated Inventory** — Convert a `.gif` into an animated inventory for Bedrock
-- **Recolor Tool** — Recolor textures with hue/saturation/brightness sliders and paint mode
-- **Pack Check** — Drop a Bedrock pack to see why it is not loading, and fix what can be fixed
-- **Pack Viewer** — Preview armor, tools, items, and skies in 3D without launching Minecraft
-- **Auto-import** — Inject ported packs straight into Minecraft's resource packs folder
-- **Discord Rich Presence** — Shows your current activity on Discord
+[Download](#download) · [Features](#features) · [Screenshots](#screenshots) · [Build from source](#build-from-source)
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset=".github/images/home-light.png">
+  <img src=".github/images/home-dark.png" width="85%" alt="The MEW home page">
+</picture>
+
+</div>
 
 ## Download
 
-Grab the latest release from the [Releases](https://github.com/MewishMC/mew/releases) page.
+Grab `mew.exe` from the [latest release](https://github.com/MewishMC/mew/releases/latest). MEW runs on Windows.
 
-## Build from Source
+## Features
+
+| | Tool | What it does |
+| :---: | --- | --- |
+| <img src=".github/images/icons/porter.png" width="48" alt=""> | **Pack Porter** | Convert Java packs (`.zip` / `.rar`) to Bedrock `.mcpack` files, or paste a MediaFire, Google Drive, MEGA or Modrinth link |
+| <img src=".github/images/icons/multi.png" width="48" alt=""> | **Multi-Pack Porter** | Batch convert whole folders at once, including MediaFire, Google Drive and MEGA folder links |
+| <img src=".github/images/icons/recolor.png" width="48" alt=""> | **Pack Editor** | Recolor textures with hue, saturation and brightness sliders, or paint on them directly |
+| <img src=".github/images/icons/sky.png" width="48" alt=""> | **Sky Converter** | Turn any 360° sky image into a working Bedrock sky, or port a Java sky directly |
+| <img src=".github/images/icons/anim.png" width="48" alt=""> | **Animated Inventory** | Convert a `.gif` into an animated inventory for Bedrock |
+| <img src=".github/images/icons/viewer.png" width="48" alt=""> | **Pack Viewer** | Preview armor, tools, items and skies in 3D without launching Minecraft |
+| <img src=".github/images/icons/check.png" width="48" alt=""> | **Pack Check** | Drop a Bedrock pack to see why it is not loading, and fix what can be fixed |
+| <img src=".github/images/icons/import.png" width="48" alt=""> | **Auto-import** | Put ported packs straight into Minecraft's resource packs folder |
+| <img src=".github/images/icons/discord.png" width="48" alt=""> | **Discord Rich Presence** | Show your current activity on Discord |
+
+## Screenshots
+
+| Pack Porter | Sky Converter |
+| :---: | :---: |
+| <img src=".github/images/pack-porter.png" alt="Pack Porter page"> | <img src=".github/images/sky-converter.png" alt="Sky Converter page"> |
+| **Animated Inventory** | **Appearance** |
+| <img src=".github/images/animated-inventory.png" alt="Animated Inventory page"> | <img src=".github/images/appearance.png" alt="Appearance page with theme and accent colour settings"> |
+
+## Build from source
+
+<details>
+<summary><b>Show the steps</b></summary>
+
+<br>
 
 ### Prerequisites
 
@@ -48,7 +76,9 @@ The executable will be at `build/bin/mew.exe`.
 wails dev
 ```
 
-## Tech Stack
+</details>
+
+## Tech stack
 
 - **Backend:** Go
 - **Frontend:** Vue 3 + Vite
@@ -57,5 +87,4 @@ wails dev
 
 ## Contact
 
-- [Discord](https://discord.gg/nv9GrqTVM3)
-- [Donate](https://www.paypal.me/spotters1)
+Come say hi on [Discord](https://discord.gg/nv9GrqTVM3), or [donate](https://www.paypal.me/spotters1) if MEW saved you some time.
