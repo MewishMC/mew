@@ -119,36 +119,46 @@ jobs:
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
           TAG: ${{ steps.release.outputs.tag }}
-          RELEASE_URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ steps.release.outputs.tag }}
+          REPO: ${{ github.repository }}
+          PING_ROLE: '1560616511662596127'
           NOTES_FILE: ${{ runner.temp }}/changelog-section.md
         run: |
           python - <<'PY'
-          import json, os, urllib.request
+          import datetime, json, os, urllib.request
 
           tag = os.environ["TAG"]
+          repo = os.environ["REPO"]
+          role = os.environ["PING_ROLE"]
+          release = f"https://github.com/{repo}/releases/tag/{tag}"
+          download = f"https://github.com/{repo}/releases/download/{tag}/mew.exe"
           notes = open(os.environ["NOTES_FILE"], encoding="utf-8").read().strip()
+          notes = "\n".join(f"- {line}" for line in notes.splitlines() if line.strip())
           # Discord caps an embed description at 4096 characters.
-          if len(notes) > 4000:
-              notes = notes[:4000].rstrip() + "\n…"
+          if len(notes) > 3700:
+              notes = notes[:3700].rstrip() + "\n\u2026"
 
           payload = {
-              "content": f"**MEW {tag}** is out!",
+              "content": f"<@&{role}>",
+              "allowed_mentions": {"roles": [role]},
               "embeds": [
                   {
-                      "title": f"Download MEW {tag}",
-                      "url": os.environ["RELEASE_URL"],
-                      "description": notes,
+                      "title": f"MEW {tag} is out!",
+                      "url": release,
+                      "description": f"### What's new\n{notes}\n\n**[Download mew.exe]({download})** \u2022 [Release page]({release})",
+                      "image": {"url": f"https://raw.githubusercontent.com/{repo}/{tag}/.github/images/banner.png"},
                       "footer": {"text": "Windows (x64)"},
-                      "color": 15293772,
+                      "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                      "color": 0xE774A8,
                   }
               ],
           }
 
           request = urllib.request.Request(
-              os.environ["DISCORD_WEBHOOK"],
+              os.environ["DISCORD_WEBHOOK"] + "?wait=true",
               data=json.dumps(payload).encode("utf-8"),
-              headers={"Content-Type": "application/json"},
+              # Discord answers 403 to Python's default User-Agent.
+              headers={"Content-Type": "application/json", "User-Agent": f"MEW-Release (https://github.com/{repo}, 1.0)"},
           )
           with urllib.request.urlopen(request) as response:
-              print("discord responded", response.status)
+              print("discord responded", response.status, "pinged roles", json.load(response).get("mention_roles"))
           PY
