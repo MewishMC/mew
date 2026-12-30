@@ -456,8 +456,9 @@ async function closeTab(relPath) {
     if (dirty.value && !(await flushAutosave(true))) return
     captureActiveState()
   }
-  openTabs.value.splice(idx, 1)
+  const [closed] = openTabs.value.splice(idx, 1)
   tabStates.delete(relPath)
+  if (!isActive && closed.dirty) reloadThumb(closed.tex)
   if (!isActive) return
   const next = openTabs.value[Math.min(idx, openTabs.value.length - 1)]
   if (next) switchTab(next.relPath)
@@ -466,6 +467,7 @@ async function closeTab(relPath) {
 
 async function closeAllTabs() {
   if (currentTex.value && dirty.value && !(await flushAutosave(true))) return
+  for (const t of openTabs.value) if (t.dirty && t.relPath !== currentTex.value?.relPath) reloadThumb(t.tex)
   openTabs.value = []
   tabStates.clear()
   resetEditor()
@@ -784,6 +786,7 @@ function actualizeDirty() {
     return
   }
   dirty.value = !equalsImageData(currentImageData(), base)
+  refreshThumb(currentTex.value.relPath)
   if (dirty.value) scheduleAutosave()
 }
 
@@ -2149,12 +2152,21 @@ function saveBase64() {
   return canvasToDataURL(canvasEl.value).split(',')[1]
 }
 
-async function refreshThumb(relPath) {
+// Draws the open texture's tile from the canvas. Every edit calls this, so the
+// tile never waits for a save. It is synchronous so quick edits stay in order.
+function refreshThumb(relPath) {
   const c = canvasEl.value
   if (!c) return
+  const scale = Math.min(1, 96 / Math.max(c.width, c.height, 1))
+  const size = v => Math.max(1, Math.floor(v * scale))
+  thumbs.set(relPath, canvasToDataURL(resizeNearestNeighbor(c, size(c.width), size(c.height))))
+}
+
+// Puts a tile back to the saved texture after its unsaved edits are dropped.
+async function reloadThumb(tex) {
   try {
-    const th = await toThumb(canvasToDataURL(c))
-    if (th) thumbs.set(relPath, th)
+    const th = await toThumb(await freshTextureURI(tex))
+    if (th) thumbs.set(tex.relPath, th)
   } catch (_) {}
 }
 
@@ -2215,10 +2227,6 @@ async function flushAutosave(force = false) {
   autosaveBusy = true
   try {
     await writeTexture(relPath, filename, saveBase64())
-    // the tile in the texture strip is drawn from this cache, so refresh it on
-    // every write — not just on an explicit Save, or it keeps showing the
-    // pixels the texture had before the edit
-    await refreshThumb(relPath)
     // only treat the texture as clean if nothing changed while we were writing
     if (currentTex.value && currentTex.value.relPath === relPath) {
       if (equalsImageData(currentImageData(), snapshot)) {
@@ -2239,6 +2247,7 @@ async function flushAutosave(force = false) {
 
 function markDirty() {
   dirty.value = true
+  refreshThumb(currentTex.value.relPath)
   scheduleAutosave()
 }
 
@@ -2250,7 +2259,7 @@ async function saveReplace() {
     cancelAutosave()
     dirty.value = false
     savedImage = currentImageData()
-    await refreshThumb(currentTex.value.relPath)
+    refreshThumb(currentTex.value.relPath)
     popup('Saved', `Replaced ${currentTex.value.filename}`, 'success')
   } catch (e) {
     popup('Error', 'Save failed: ' + e.toString(), 'error')
@@ -2326,7 +2335,7 @@ async function saveAs() {
     savedImage = currentImageData()
     dirty.value = false
     if (!isInstalled.value) await selectFolder(activeFolder.value)
-    await refreshThumb(relPath)
+    refreshThumb(relPath)
     popup('Saved', `Saved as ${relPath}`, 'success')
   } catch (e) {
     popup('Error', 'Save As failed: ' + e.toString(), 'error')
