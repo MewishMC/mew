@@ -18,7 +18,8 @@ impl Settings {
         (settings, result)
     }
 
-    fn reload(&mut self) -> io::Result<()> {
+    /// Takes over what another program saved meanwhile.
+    pub fn reload(&mut self) -> io::Result<()> {
         match fs::read(&self.path) {
             Ok(data) => self.map = serde_json::from_slice(&data)?,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}

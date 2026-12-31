@@ -9,7 +9,7 @@ use backend::{Backend, Reply, ready};
 use cx::{Cx, clear_temp};
 use eframe::egui::{self, viewport::ResizeDirection as Dir, *};
 use egui_phosphor::fill as icon;
-use look::{Appearance, Painter, bold, button, label, spaced};
+use look::{Appearance, Painter, bold, button, spaced};
 use pages::*;
 use serde_json::{Value, json};
 use settings::Settings;
@@ -53,6 +53,7 @@ struct Mew {
     viewer: viewer::Page,
     logo: TextureHandle,
     ball: [TextureHandle; 2],
+    ball_hue: f32,
 }
 
 /// The "new version" notice, shared by the banner and the About page.
@@ -86,33 +87,91 @@ impl Update {
         !self.version.is_empty()
     }
 
-    pub fn ui(&mut self, ui: &mut Ui, cx: &mut Cx) {
+    pub fn start(&mut self, cx: &Cx) {
+        if self.starting.is_none() {
+            self.failed.clear();
+            self.starting = cx.call("StartUpdate", json!([]));
+        }
+    }
+
+    fn banner(&mut self, ui: &mut Ui, cx: &Cx) {
         let t = cx.look;
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(icon::DOWNLOAD_SIMPLE).size(15.0).color(t.accent));
-            if self.failed.is_empty() {
-                label(ui, &format!("A new version (v{}) is available!", self.version), 12.0, t.text2);
-                if button(ui, &t, &format!("{} Update now", icon::ARROW_UP), true).clicked() && self.starting.is_none() {
-                    self.starting = cx.call("StartUpdate", json!([]));
+        let (mut start, mut close_clicked) = (false, false);
+        Sides::new().shrink_left().truncate().show(
+            ui,
+            |ui| {
+                ui.label(RichText::new(icon::DOWNLOAD_SIMPLE).size(13.0).color(t.accent));
+                let mut text = text::LayoutJob::default();
+                let mut add = |s: &str, font, color| text.append(s, 0.0, TextFormat { font_id: font, color, ..Default::default() });
+                let plain = FontId::proportional(12.0);
+                if !self.failed.is_empty() {
+                    add(&format!("Update failed — {}", self.failed), plain, t.text2);
+                } else {
+                    add("A new version (", plain.clone(), t.text2);
+                    add(&format!("v{}", self.version), bold(12.0), t.accent);
+                    add(") is available!", plain, t.text2);
                 }
-            } else {
-                label(ui, &format!("Update failed — {}", self.failed), 12.0, t.text2);
-                if button(ui, &t, "View on GitHub", false).clicked() {
-                    drop(cx.call("OpenDownloadLink", json!([format!("{}/releases", info::GITHUB)])));
+                ui.add(Label::new(text).truncate());
+            },
+            |ui| {
+                let close = ui.add(Button::new(RichText::new("✕").size(12.75).color(t.dim)).frame(false)).on_hover_text("Dismiss");
+                close_clicked = close.clicked();
+                let pad = vec2(11.25, 3.75);
+                if !self.failed.is_empty() {
+                    if look::button_in(ui, &t, "View on GitHub", false, 12.75, pad, None).clicked() {
+                        drop(cx.call("OpenDownloadLink", json!([format!("{}/releases", info::GITHUB)])));
+                    }
+                    if look::button_in(ui, &t, &format!("{} Retry", icon::ARROW_CLOCKWISE), false, 12.75, pad, None).clicked() {
+                        start = true;
+                    }
+                } else {
+                    ui.add_enabled_ui(self.starting.is_none(), |ui| {
+                        start = look::button_in(ui, &t, &format!("{} Update now", icon::ARROW_UP), false, 12.75, pad, None).clicked();
+                    });
                 }
-            }
-        });
+            },
+        );
+        self.dismissed = close_clicked && self.starting.is_none();
+        if start {
+            self.start(cx);
+        }
     }
 }
 
-fn texture(ctx: &Context, name: &str, png: &[u8], options: TextureOptions) -> TextureHandle {
-    let img = image::load_from_memory(png).expect("bundled image").into_rgba8();
+/// Turns a picture's colours around the wheel, as CSS hue-rotate does.
+fn hue_rotate(img: &mut image::RgbaImage, degrees: f32) {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    const LUMA: [f32; 3] = [0.213, 0.715, 0.072];
+    const TURN: [[f32; 3]; 3] = [[-0.213, -0.715, 0.928], [0.143, 0.140, -0.283], [-0.787, 0.715, 0.072]];
+    for p in img.pixels_mut() {
+        let old = p.0.map(f32::from);
+        for row in 0..3 {
+            let sum: f32 = (0..3).map(|col| {
+                let same = if row == col { 1.0 } else { 0.0 };
+                old[col] * (LUMA[col] + cos * (same - LUMA[col]) + sin * TURN[row][col])
+            }).sum();
+            p.0[row] = sum.round().clamp(0.0, 255.0) as u8;
+        }
+    }
+}
+
+fn texture(ctx: &Context, name: &str, png: &[u8], hue: f32, options: TextureOptions) -> TextureHandle {
+    let mut img = image::load_from_memory(png).expect("bundled image").into_rgba8();
+    hue_rotate(&mut img, hue);
     let size = [img.width() as usize, img.height() as usize];
     ctx.load_texture(name, ColorImage::from_rgba_unmultiplied(size, &img), options)
 }
 
+/// The Poke Ball for the light and the dark theme, turned with the accent.
+fn balls(ctx: &Context, hue: f32) -> [TextureHandle; 2] {
+    [&include_bytes!("../assets/pokeball.png")[..], include_bytes!("../assets/pokeball-dark.png")]
+        .map(|png| texture(ctx, "ball", png, hue - look::DEFAULT_HUE, TextureOptions::NEAREST))
+}
+
 impl Mew {
     fn new(ctx: &Context) -> Result<Self, String> {
+        // The current app has no page zoom either.
+        ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let helper = Backend::start("serve", ctx)?;
         let (settings, loaded) = Settings::load(settings::data_dir().join("Settings").join("settings.json"));
         let appearance = Appearance::load();
@@ -141,11 +200,9 @@ impl Mew {
             recolor: Default::default(),
             editor: Default::default(),
             viewer: Default::default(),
-            logo: texture(ctx, "logo", include_bytes!("../assets/logo-small.png"), TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear))),
-            ball: [
-                texture(ctx, "ball", include_bytes!("../assets/pokeball.png"), TextureOptions::NEAREST),
-                texture(ctx, "ball-dark", include_bytes!("../assets/pokeball-dark.png"), TextureOptions::NEAREST),
-            ],
+            logo: texture(ctx, "logo", include_bytes!("../assets/logo-small.png"), 0.0, TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear))),
+            ball: balls(ctx, look.hue),
+            ball_hue: look.hue,
         })
     }
 
@@ -171,9 +228,9 @@ impl Mew {
 
         let mut x = bar.right() - 36.0;
         for (glyph, name, cmd) in [
-            (icon::X, "Close", ViewportCommand::Close),
+            ("✕", "Close", ViewportCommand::Close),
             if max { (icon::COPY, "Restore", ViewportCommand::Maximized(false)) } else { (icon::CORNERS_OUT, "Maximise", ViewportCommand::Maximized(true)) },
-            (icon::MINUS, "Minimise", ViewportCommand::Minimized(true)),
+            ("—", "Minimise", ViewportCommand::Minimized(true)),
         ] {
             let rect = Rect::from_min_size(pos2(x, mid - 11.0), vec2(28.0, 22.0));
             let r = ui.interact(rect, ui.scope_id().with(name), Sense::click());
@@ -252,7 +309,7 @@ impl Mew {
             MULTI => self.multi.ui(ui, cx),
             "About" => info::about(ui, cx, &mut self.update),
             "Changelog" => self.changelog.ui(ui, cx),
-            "Appearance" => appearance::ui(ui, cx),
+            "Appearance" => appearance::ui(ui, cx, &self.painter, &self.ball[0]),
             "Settings" => self.settings.ui(ui, cx),
             "Contact" => info::contact(ui, cx),
             EDITOR if cx.edit.is_some() => self.editor.ui(ui, cx),
@@ -269,34 +326,48 @@ impl Mew {
     /// The small card that follows a job while another page is open.
     fn notification(&mut self, ctx: &Context) {
         let cx = &mut self.cx;
-        if !cx.job.active() || cx.job.dismissed || cx.job.source == cx.page {
+        if cx.job.source == cx.page {
+            cx.job.dismissed = false;
+            return;
+        }
+        if !cx.job.active() || cx.job.dismissed {
             return;
         }
         let t = cx.look;
-        let area = Area::new(Id::unique("job")).anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -20.0)).order(Order::Foreground);
+        let area = Area::new(Id::unique("job")).anchor(Align2::RIGHT_BOTTOM, vec2(-17.0, -17.0)).order(Order::Foreground);
         let mut hide = false;
         area.show(ctx, |ui| {
-            look::panel(ui, &t, 300.0, Margin::same(14), |ui| {
-                Sides::new().show(
-                    ui,
-                    |ui| {
-                        look::status_dot(ui, &t, 16.0, cx.job.done.then(|| !cx.job.failed()));
-                        look::heading(ui, cx.job.source, 12.5, t.text);
-                    },
-                    |ui| hide = ui.add(Button::new(icon::X_CIRCLE).frame(false)).on_hover_text("Hide").clicked(),
-                );
-                label(ui, &cx.job.status(), 11.5, t.text2);
-                look::bar(ui, &t, cx.job.percent);
-                let multi = cx.job.source == MULTI;
-                let packs = if multi && cx.job.total > 0 { format!("    {} / {} packs", cx.job.completed, cx.job.total) } else { String::new() };
-                label(ui, &format!("{}%{packs}", cx.job.percent), 10.5, t.muted);
-                ScrollArea::vertical().max_height(110.0).stick_to_bottom(true).show(ui, |ui| porter::pack_list(ui, cx));
-                if multi && cx.job.running() && button(ui, &t, "Cancel", false).clicked() {
-                    cx.cancel_job();
-                } else if ui.interact(ui.min_rect(), ui.scope_id().with("open"), Sense::click()).clicked() {
-                    cx.go = Some(cx.job.source);
-                }
-            });
+            // The card itself lies under its buttons, so they get their own clicks.
+            let card = ui.scope_builder(UiBuilder::new().sense(Sense::click()), |ui| {
+                look::panel(ui, &t, 320.0, Margin { left: 17, right: 17, top: 14, bottom: 14 }, |ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    Sides::new().show(
+                        ui,
+                        |ui| {
+                            look::status_dot(ui, &t, 14.0, cx.job.done.then(|| !cx.job.failed()));
+                            look::heading(ui, cx.job.source, 12.75, t.accent);
+                        },
+                        |ui| hide = ui.add(Button::new(RichText::new("✕").size(12.0).color(t.dim)).frame(false)).on_hover_text("Hide").clicked(),
+                    );
+                    ui.add(Label::new(RichText::new(cx.job.status()).size(11.25).color(t.text2)).truncate().selectable(false));
+                    look::bar_in(ui, &t, cx.job.percent, 6.0);
+                    let multi = cx.job.source == MULTI;
+                    let small = |s: String| Label::new(RichText::new(s).size(10.5).color(t.dim)).selectable(false);
+                    Sides::new().show(ui, |ui| ui.add(small(format!("{}%", cx.job.percent))), |ui| if multi && cx.job.total > 0 {
+                        ui.add(small(format!("{} / {} packs", cx.job.completed, cx.job.total)));
+                    });
+                    if !cx.job.packs.is_empty() {
+                        porter::pack_list(ui, cx, 110.0);
+                    }
+                    if multi && cx.job.running() && button(ui, &t, "Cancel", false).clicked() {
+                        cx.cancel_job();
+                    }
+                });
+            }).response.on_hover_cursor(CursorIcon::PointingHand);
+            card.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Open {}", cx.job.source)));
+            if card.clicked() {
+                cx.go = Some(cx.job.source);
+            }
         });
         cx.job.dismissed = hide;
     }
@@ -340,25 +411,27 @@ impl eframe::App for Mew {
         }
         self.cx.show_popups();
 
+        if self.ball_hue != self.cx.look.hue {
+            self.ball_hue = self.cx.look.hue;
+            self.ball = balls(ui.ctx(), self.ball_hue);
+        }
+
         self.painter.paint_backdrop(ui, ui.ctx().content_rect());
         let bare = Frame::new();
         Panel::top("title").frame(bare).exact_size(34.0).show_separator_line(false).show(ui, |ui| self.title_bar(ui));
         if self.update.available() && !self.update.dismissed {
             let t = self.cx.look;
-            let mut hide = false;
-            Panel::top("update").frame(bare.fill(t.accent_soft).inner_margin(6)).show_separator_line(false).show(ui, |ui| {
-                Sides::new().shrink_left().show(
-                    ui,
-                    |ui| self.update.ui(ui, &mut self.cx),
-                    |ui| hide = ui.add(Button::new(icon::X_CIRCLE).frame(false)).on_hover_text("Dismiss").clicked(),
-                );
+            let banner = Panel::top("update").frame(bare.fill(t.glow2).inner_margin(Margin::symmetric(15, 7))).show_separator_line(false).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.x = 9.0;
+                self.update.banner(ui, &self.cx);
             });
-            self.update.dismissed = hide;
+            let rect = banner.response.rect;
+            ui.painter().hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, t.accent_border));
         }
         let right = self.cx.appearance.right;
-        let margin = Margin { left: if right { 0 } else { 10 }, right: if right { 10 } else { 0 }, top: 10, bottom: 10 };
+        let margin = Margin { left: if right { 2 } else { 10 }, right: if right { 10 } else { 2 }, top: 10, bottom: 10 };
         let side = if right { Panel::right("nav-right") } else { Panel::left("nav") };
-        side.frame(bare.inner_margin(margin)).exact_size(242.0).resizable(false).show_separator_line(false).show(ui, |ui| {
+        side.frame(bare.inner_margin(margin)).exact_size(244.0).resizable(false).show_separator_line(false).show(ui, |ui| {
             let t = self.cx.look;
             let size = ui.available_size();
             look::panel(ui, &t.solid(), size.x, Margin { left: 14, right: 14, top: 16, bottom: 14 }, |ui| {
@@ -370,11 +443,16 @@ impl eframe::App for Mew {
         self.notification(ui.ctx());
         self.cx.entered = false;
         if let Some(page) = self.cx.go.take().filter(|p| *p != self.cx.page) {
+            self.settings.flush(&mut self.cx);
             self.cx.page = page;
             self.cx.entered = true;
             ui.ctx().request_repaint();
         }
         resize_edges(ui);
+    }
+
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.settings.flush(&mut self.cx);
     }
 
     fn clear_color(&self, _: &Visuals) -> [f32; 4] {
@@ -410,4 +488,20 @@ fn main() -> eframe::Result {
     }));
     clear_temp();
     result
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn hue_turns_like_css() {
+        let turned = |deg| {
+            let mut img = image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 9]));
+            super::hue_rotate(&mut img, deg);
+            img[(0, 0)].0
+        };
+        assert_eq!(turned(0.0), [255, 0, 0, 9]);
+        assert_eq!(turned(360.0), [255, 0, 0, 9]);
+        // What browsers give for red turned by 120 degrees.
+        assert_eq!(turned(120.0), [0, 113, 0, 9]);
+    }
 }

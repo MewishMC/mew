@@ -194,7 +194,7 @@ impl Cx {
             let pad = vec2(21.0, 6.75);
             let row = ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 20.0;
-                ui.add_space((ui.available_width() - width) / 2.0 - 20.0);
+                ui.add_space((ui.available_width() - width) / 2.0);
                 let start = ui.cursor().left();
                 let confirm = button_in(ui, &t, ok, true, 12.75, pad, None).clicked();
                 let cancel = p.ask.is_some().then(|| button_in(ui, &t, "Cancel", false, 12.75, pad, None));
@@ -282,6 +282,11 @@ impl Progress {
         [self.title.as_str(), self.message.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(": ")
     }
 
+    /// Cancel was pressed, but the batch has not stopped yet.
+    pub fn cancelled(&self) -> bool {
+        self.cancelled
+    }
+
     /// Just finished: its page still shows the result for a moment.
     pub fn fresh(&self, now: f64) -> bool {
         self.hide_at.is_some_and(|at| at - now > 2.5)
@@ -354,6 +359,16 @@ pub fn clear_temp() {
 
 /// A dashed area to drop a file on or click to browse.
 pub fn drop_zone(ui: &mut Ui, t: &Look, hint: &str, types: &[&str], height: f32) -> Option<PathBuf> {
+    drop_area(ui, t, hint, types, height, |ui, rect| {
+        let (p, mid) = (ui.painter(), rect.center());
+        p.text(mid - vec2(0.0, 23.0), Align2::CENTER_CENTER, icon::UPLOAD_SIMPLE, FontId::proportional(28.0), t.accent);
+        p.text(mid + vec2(0.0, 6.0), Align2::CENTER_CENTER, hint, FontId::proportional(12.0), t.text2);
+        p.text(mid + vec2(0.0, 29.0), Align2::CENTER_CENTER, "or click to browse", FontId::proportional(10.8), t.muted);
+    })
+}
+
+/// `drop_zone` with other contents.
+pub fn drop_area(ui: &mut Ui, t: &Look, name: &str, types: &[&str], height: f32, contents: impl FnOnce(&mut Ui, Rect)) -> Option<PathBuf> {
     let (rect, zone) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     let hot = zone.hovered() || zone.has_focus() || ui.input(|i| !i.raw.hovered_files.is_empty());
     if hot {
@@ -362,12 +377,8 @@ pub fn drop_zone(ui: &mut Ui, t: &Look, hint: &str, types: &[&str], height: f32)
     let r = rect.shrink(1.0);
     let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     ui.painter().extend(Shape::dashed_line(&corners, Stroke::new(2.0, if hot { t.accent } else { t.strong }), 7.0, 5.0));
-    let mid = rect.center();
-    let p = ui.painter();
-    p.text(mid - vec2(0.0, 23.0), Align2::CENTER_CENTER, icon::UPLOAD_SIMPLE, FontId::proportional(28.0), t.accent);
-    p.text(mid + vec2(0.0, 6.0), Align2::CENTER_CENTER, hint, FontId::proportional(12.0), t.text2);
-    p.text(mid + vec2(0.0, 29.0), Align2::CENTER_CENTER, "or click to browse", FontId::proportional(10.8), t.muted);
-    zone.widget_info(|| WidgetInfo::labeled(Role::Button, true, hint));
+    contents(ui, rect);
+    zone.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     if zone.on_hover_cursor(CursorIcon::PointingHand).clicked() {
         return pick(types);
     }
@@ -397,7 +408,7 @@ pub fn link_box(ui: &mut Ui, link: &mut String, hint: &str) -> Option<String> {
     let back = ui.painter().add(Shape::Noop);
     let row = Frame::new().inner_margin(Margin::symmetric(13, 11)).show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(icon::LINK).size(13.0).weak());
+            ui.label(RichText::new("🔗").size(12.0).weak());
             let edit = TextEdit::singleline(link).hint_text(hint).font(FontId::proportional(13.0)).frame(Frame::NONE);
             ui.add(edit.desired_width(f32::INFINITY))
         }).inner

@@ -35,7 +35,8 @@ fn text<'a>(v: &'a Value, key: &str) -> &'a str {
 #[derive(Default)]
 pub struct Home {
     recent: List,
-    opened: Option<f64>,
+    /// When the greeting started; it is shown once ever.
+    greeting: Option<f64>,
 }
 
 impl Home {
@@ -43,73 +44,114 @@ impl Home {
         let t = cx.look;
         self.recent.update(cx, "GetRecentPacks", "recent-packs-changed");
         let now = ui.input(|i| i.time);
-        let age = (now - *self.opened.get_or_insert(now)) as f32;
-        // The greeting is shown once ever; afterwards the page opens at once.
         if !cx.appearance.home_animated {
+            cx.appearance.home_animated = true;
+            cx.save_appearance();
+            self.greeting = Some(now);
+        } else if cx.entered {
+            self.greeting = None;
+        }
+        if let Some(start) = self.greeting {
+            let age = (now - start) as f32;
             ui.ctx().request_repaint();
             if age < 2.5 {
-                ui.painter().text(ui.max_rect().center(), Align2::CENTER_CENTER, "Welcome to MEW", bold(34.0), t.accent.gamma_multiply(age.min(1.0)));
+                ui.set_opacity(age.min(1.0));
+                if cx.appearance.backdrop.is_empty() {
+                    ui.painter().text(ui.max_rect().center(), Align2::CENTER_CENTER, "Welcome to MEW", bold(33.75), t.accent);
+                } else {
+                    // A photo can be any brightness, so the text gets a panel there.
+                    let size = ui.painter().layout_no_wrap("Welcome to MEW".into(), bold(33.75), t.accent).size() + vec2(57.0, 27.0);
+                    let mut ui = ui.new_child(UiBuilder::new().max_rect(Rect::from_center_size(ui.max_rect().center(), size)));
+                    panel(&mut ui, &t, size.x, Margin::symmetric(28, 13), |ui| heading(ui, "Welcome to MEW", 33.75, t.accent));
+                }
                 return;
             }
             ui.set_opacity((age - 2.5).min(1.0));
             if age > 3.5 {
-                cx.appearance.home_animated = true;
-                cx.save_appearance();
+                self.greeting = None;
             }
         }
-        page(ui, 600.0, true, |ui, width| {
-            let each = ((width - 30.0) / 2.0).min(280.0);
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                ui.add_space((width - each * 2.0 - 30.0) / 2.0);
-                for (i, (title, body, target)) in [
-                    ("Pack Porter", "Turn Java Edition resource packs into Bedrock Edition fast and easy.", PORTER),
-                    ("Pack Editor", "Edit and recolor texture packs to your liking", EDITOR),
-                ].into_iter().enumerate() {
+        page_at(ui, 600.0, true, 24.0, |ui, width| {
+            ui.spacing_mut().item_spacing = Vec2::ZERO;
+            // The two cards stand side by side, or below each other when the window is narrow.
+            let (each, stacked) = (width.min(280.0), width < 590.0);
+            let tools = [
+                ("Pack Porter", "Turn Java Edition resource packs into Bedrock Edition fast and easy.", PORTER),
+                ("Pack Editor", "Edit and recolor texture packs to your liking", EDITOR),
+            ];
+            if stacked {
+                for (i, tool) in tools.into_iter().enumerate() {
                     ui.add_space(if i > 0 { 30.0 } else { 0.0 });
-                    let rect = card(ui, &t, title, each, |ui| {
-                        ui.set_min_height(44.0);
-                        label(ui, body, 13.0, t.muted);
-                    }).response.rect;
-                    let r = ui.interact(rect, ui.scope_id().with(title), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-                    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Open {title}")));
-                    if r.hovered() || r.has_focus() {
-                        ui.painter().rect_stroke(rect, 7, Stroke::new(2.0, t.accent), StrokeKind::Inside);
-                    }
-                    if r.clicked() {
-                        cx.go = Some(target);
-                    }
+                    ui.horizontal(|ui| {
+                        ui.add_space((width - each) / 2.0);
+                        tool_card(ui, cx, each, tool);
+                    });
                 }
-            });
-            ui.add_space(10.0);
-            card(ui, &t, "About MEW", width, |ui| {
-                label(ui, "MEW helps you work with resource packs faster by automating common tasks and keeping things simple.", 13.0, t.muted);
-                ui.add_space(6.0);
+            } else {
+                ui.horizontal_top(|ui| {
+                    ui.add_space((width - 590.0) / 2.0);
+                    tool_card(ui, cx, each, tools[0]);
+                    ui.add_space(30.0);
+                    tool_card(ui, cx, each, tools[1]);
+                });
+            }
+            ui.add_space(37.5);
+            home_card(ui, &t, "About MEW", width, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    para(ui, "MEW helps you work with resource packs faster by automating common tasks and keeping things simple.", 13.0, t.desc, 1.43);
+                });
+                ui.add_space(7.0);
                 ui.columns(2, |cols| {
                     for (ui, (a, b)) in cols.iter_mut().zip([("Fast", "Quick and smooth performance."), ("User-Friendly", "Simple and accessible for all.")]) {
                         ui.vertical_centered(|ui| {
                             ui.spacing_mut().item_spacing.y = 2.0;
-                            heading(ui, a, 14.0, t.accent);
-                            label(ui, b, 13.0, t.muted);
+                            heading(ui, a, 15.0, t.accent);
+                            label(ui, b, 13.0, t.desc);
                         });
                     }
                 });
             });
             if !self.recent.items.is_empty() {
-                card(ui, &t, "Recent Packs", width, |ui| {
+                ui.add_space(22.5);
+                home_card(ui, &t, "Recent Packs", width, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
                     for (i, pack) in self.recent.items.iter().enumerate() {
                         if i > 0 {
-                            rule(ui, &t);
+                            let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 6.0), Sense::hover());
+                            ui.painter().extend(Shape::dotted_line(&[line.left_center(), line.right_center()], t.edge, 4.0, 1.0));
                         }
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(icon::PACKAGE).size(13.0).color(t.accent));
-                            ui.add(Label::new(t.coded(text(pack, "name"), 12.0, t.text2)).truncate());
-                        });
+                        Frame::new().inner_margin(Margin::symmetric(7, 7)).show(ui, |ui| ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 7.0;
+                            ui.label(RichText::new(icon::PACKAGE).size(12.0).color(t.accent));
+                            ui.add(Label::new(t.coded(text(pack, "name"), 12.0, t.text2)).wrap());
+                        }));
                     }
                 });
             }
         });
     }
+}
+
+/// A Home card that opens a tool and rises a little under the pointer.
+fn tool_card(ui: &mut Ui, cx: &mut Cx, width: f32, (title, body, target): (&str, &str, &'static str)) {
+    let t = cx.look;
+    let id = ui.make_persistent_id(title);
+    let up = if ui.ctx().read_response(id).is_some_and(|r| r.hovered()) { -2.0 } else { 0.0 };
+    ui.with_visual_transform(emath::TSTransform::from_translation(vec2(0.0, up)), |ui| {
+        let rect = home_card(ui, &t, title, width, |ui| {
+            ui.set_min_height(39.0);
+            para(ui, body, 13.0, t.muted, 1.5);
+        }).response.rect;
+        let r = ui.interact(rect, id, Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
+        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Open {title}")));
+        if r.has_focus() {
+            ui.painter().rect_stroke(rect, 6, Stroke::new(2.0, t.accent), StrokeKind::Outside);
+        }
+        if r.clicked() {
+            cx.go = Some(target);
+        }
+    });
 }
 
 #[derive(Default)]
@@ -119,28 +161,34 @@ impl Recent {
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut Cx) {
         let t = cx.look;
         self.0.update(cx, "GetAllRecentPacks", "recent-packs-changed");
-        page(ui, 840.0, false, |ui, width| {
+        page_at(ui, 840.0, false, 24.0, |ui, width| {
             card(ui, &t, &format!("{}  Recent Packs", icon::CLOCK), width, |ui| {
-                label(ui, "Recently ported packs.", 13.0, t.muted);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                para(ui, "Recently ported packs.", 13.0, t.muted, 1.5);
+                ui.add_space(9.0);
                 if self.0.items.is_empty() {
                     ui.vertical_centered(|ui| {
-                        ui.add_space(16.0);
-                        ui.label(RichText::new(icon::PACKAGE).size(30.0).color(t.muted));
-                        label(ui, "No packs ported yet.", 12.8, t.muted);
+                        ui.add_space(22.0);
+                        ui.label(RichText::new(icon::PACKAGE).size(32.0).color(t.dim));
+                        ui.add_space(7.0);
+                        label(ui, "No packs ported yet.", 12.75, t.muted);
+                        ui.add_space(7.0);
                     });
                 }
                 for (i, pack) in self.0.items.iter().enumerate() {
                     if i > 0 {
                         rule(ui, &t);
                     }
-                    Sides::new().height(24.0).shrink_left().truncate().show(
+                    ui.add_space(12.0);
+                    Sides::new().shrink_left().show(
                         ui,
                         |ui| {
                             ui.label(RichText::new(icon::PACKAGE).size(14.0).color(t.accent));
-                            ui.add(Label::new(t.coded(text(pack, "name"), 13.5, t.text2)).truncate());
+                            ui.add(Label::new(t.coded(&format!("§l{}", text(pack, "name")), 13.5, t.text2)).wrap());
                         },
-                        |ui| label(ui, &when(text(pack, "timestamp"), Local::now().naive_local()), 11.3, t.muted),
+                        |ui| label(ui, &when(text(pack, "timestamp"), Local::now().naive_local()), 11.25, t.muted),
                     );
+                    ui.add_space(12.0);
                 }
             });
         });
@@ -156,27 +204,27 @@ fn when(stamp: &str, now: NaiveDateTime) -> String {
     match now.num_days_from_ce() - d.num_days_from_ce() {
         0 => format!("Today {time}"),
         1 => format!("Yesterday {time}"),
-        2..7 => format!("{} {time}", d.format("%a")),
+        _ if now - d < chrono::TimeDelta::days(7) => format!("{} {time}", d.format("%a")),
         _ => d.format("%b %-d, %Y").to_string(),
     }
 }
 
 /// Text with <code> and <strong> marks, as the current app writes its tool descriptions.
 fn marked(t: &Look, source: &str, size: f32) -> text::LayoutJob {
-    let mut job = text::LayoutJob::default();
-    let (mut rest, mut font, mut color, mut background) = (source, FontId::proportional(size), t.muted, Color32::TRANSPARENT);
+    let (mut job, line_height) = (text::LayoutJob::default(), Some(size * 1.65));
+    let (mut rest, mut font, mut color, mut background) = (source, FontId::proportional(size), t.desc, Color32::TRANSPARENT);
     while let Some(i) = rest.find('<') {
         let (plain, tail) = rest.split_at(i);
         let end = tail.find('>').map_or(tail.len(), |e| e + 1);
-        job.append(plain, 0.0, TextFormat { font_id: font.clone(), color, background, ..Default::default() });
+        job.append(plain, 0.0, TextFormat { font_id: font.clone(), color, background, line_height, ..Default::default() });
         (font, color, background) = match &tail[..end] {
             "<code>" => (FontId::monospace(size - 1.0), t.accent, t.hover3),
             "<strong>" => (bold(size), t.text2, Color32::TRANSPARENT),
-            _ => (FontId::proportional(size), t.muted, Color32::TRANSPARENT),
+            _ => (FontId::proportional(size), t.desc, Color32::TRANSPARENT),
         };
         rest = &tail[end..];
     }
-    job.append(rest, 0.0, TextFormat { font_id: font, color, background, ..Default::default() });
+    job.append(rest, 0.0, TextFormat { font_id: font, color, background, line_height, ..Default::default() });
     job
 }
 
@@ -200,56 +248,104 @@ const TOOLS: &[(&str, &str, &str)] = &[
 
 pub fn about(ui: &mut Ui, cx: &mut Cx, update: &mut Update) {
     let t = cx.look;
-    page(ui, 1020.0, false, |ui, width| {
+    page_at(ui, 1020.0, false, 31.5, |ui, width| {
+        ui.spacing_mut().item_spacing.y = 15.0;
         card(ui, &t, &format!("{}  About MEW", icon::INFO), width, |ui| {
-            label(ui, "MEW is a small, easy-to-use program that handles the busy work of Minecraft texture packs. Port Java packs to Bedrock, recolor textures, animate inventories, craft custom skies, and preview the result — all on your own computer, fully offline.", 12.8, t.muted);
+            ui.spacing_mut().item_spacing.y = 0.0;
+            para(ui, "MEW is a small, easy-to-use program made in Rust and Go that handles the busy work of Minecraft texture packs. Port Java packs to Bedrock, recolor textures, animate inventories, craft custom skies, and preview the result — all on your own computer, fully offline.", 12.75, t.desc, 1.7);
+            ui.add_space(13.5);
             if update.available() {
-                Frame::new().fill(t.accent_soft).stroke(Stroke::new(1.0, t.accent_light)).corner_radius(8).inner_margin(10).show(ui, |ui| {
-                    ui.set_max_width(540.0);
-                    update.ui(ui, cx);
-                });
+                update_box(ui, cx, update);
+                ui.add_space(18.75);
             }
             for (i, (glyph, name, body)) in FACTS.iter().enumerate() {
                 if i > 0 {
                     rule(ui, &t);
                 }
-                ui.horizontal(|ui| {
+                ui.add_space(9.0);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 10.0;
                     ui.label(RichText::new(*glyph).size(16.0).color(t.accent));
                     ui.vertical(|ui| {
-                        ui.spacing_mut().item_spacing.y = 1.0;
-                        heading(ui, name, 11.8, t.text2);
-                        label(ui, body, 11.0, t.muted);
+                        ui.spacing_mut().item_spacing.y = 1.5;
+                        heading(ui, name, 11.7, t.text2);
+                        para(ui, body, 10.8, t.dim, 1.45);
                     });
                 });
+                ui.add_space(9.0);
             }
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
+            ui.add_space(16.5);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = Vec2::splat(9.0);
                 for (glyph, name, method, args) in [
                     (icon::GITHUB_LOGO, "GitHub", "OpenDownloadLink", json!([GITHUB])),
                     (icon::DISCORD_LOGO, "Discord", "OpenDiscordLink", json!([])),
                     (icon::HEART, "Donate", "OpenDonationLink", json!([])),
                 ] {
-                    if button(ui, &t, &format!("{glyph} {name}"), false).clicked() {
+                    if button_in(ui, &t, &format!("{glyph} {name}"), false, 12.75, vec2(15.0, 7.5), None).clicked() {
                         drop(cx.call(method, args));
                     }
                 }
             });
         });
         card(ui, &t, &format!("{}  What’s inside", icon::CUBE), width, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
             for (i, (glyph, name, body)) in TOOLS.iter().enumerate() {
                 if i > 0 {
                     rule(ui, &t);
                 }
+                ui.add_space(10.5);
                 ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 9.0;
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::hover());
-                    ui.painter().rect(rect, 7, t.accent_soft, Stroke::new(1.0, t.accent_light), StrokeKind::Inside);
+                    ui.painter().rect(rect, 7, t.glow, Stroke::new(1.0, t.accent_light), StrokeKind::Inside);
                     ui.painter().text(rect.center(), Align2::CENTER_CENTER, *glyph, FontId::proportional(14.0), t.accent);
                     heading(ui, name, 13.5, t.text2);
                 });
+                ui.add_space(8.0);
                 ui.add(Label::new(marked(&t, body, 12.0)).wrap());
+                ui.add_space(10.5);
             }
         });
     });
+}
+
+fn update_box(ui: &mut Ui, cx: &mut Cx, update: &mut Update) {
+    let t = cx.look;
+    let mut start = false;
+    let fill = if t.dark { t.surface.lerp_to_gamma(t.accent_dark, 0.55) } else { t.glow };
+    Frame::new().fill(fill).stroke(Stroke::new(1.0, t.accent_light)).corner_radius(8).inner_margin(Margin::symmetric(13, 10)).show(ui, |ui| {
+        ui.set_width((ui.available_width()).min(534.0));
+        let failed = !update.failed.is_empty();
+        Sides::new().height(34.0).shrink_left().show(
+            ui,
+            |ui| {
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
+                ui.painter().rect_filled(rect, 8, t.glow);
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::ARROW_UP, FontId::proportional(13.0), t.accent);
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 1.5;
+                    let (title, body) = if failed {
+                        ("Update failed".into(), update.failed.clone())
+                    } else {
+                        (format!("v{} is available", update.version), format!("You’re on v{}. Updating fetches the new build, swaps it in and restarts MEW.", update.current))
+                    };
+                    heading(ui, &title, 12.0, t.text2);
+                    para(ui, &body, 11.25, t.dim, 1.5);
+                });
+            },
+            |ui| {
+                if failed && button(ui, &t, "GitHub", true).clicked() {
+                    drop(cx.call("OpenDownloadLink", json!([GITHUB])));
+                }
+                let text = if failed { format!("{} Retry", icon::ARROW_CLOCKWISE) } else { format!("{} Update now", icon::ARROW_UP) };
+                start = ui.add_enabled_ui(update.starting.is_none(), |ui| button(ui, &t, &text, true).clicked()).inner;
+            },
+        );
+    });
+    if start {
+        update.start(cx);
+    }
 }
 
 #[derive(Default)]
@@ -268,24 +364,33 @@ impl Changelog {
         if let Some(r) = ready(&mut self.asked) {
             self.entries = Some(r.ok().and_then(|v| v.as_array().map(|l| l.iter().filter_map(entry).collect())).unwrap_or_default());
         }
-        page(ui, 1080.0, false, |ui, width| {
+        page_at(ui, 1080.0, false, 31.5, |ui, width| {
             card(ui, &t, &format!("{}  Changelog", icon::LIST_BULLETS), width, |ui| match &self.entries {
-                None => _ = label(ui, "Loading releases from GitHub...", 12.8, t.muted),
-                Some(list) if list.is_empty() => _ = label(ui, "No changelog entries yet.", 12.8, t.muted),
+                None => _ = label(ui, "Loading releases from GitHub...", 12.75, t.dim),
+                Some(list) if list.is_empty() => _ = label(ui, "No changelog entries yet.", 12.75, t.dim),
                 Some(list) => for (tag, date, url, lines, commits) in list {
-                    Frame::new().fill(t.body).stroke(Stroke::new(1.0, t.track)).corner_radius(10).inner_margin(14).show(ui, |ui| {
+                    Frame::new().fill(t.body).stroke(Stroke::new(1.0, t.edge)).corner_radius(10).inner_margin(Margin { left: 15, right: 15, top: 13, bottom: 15 }).show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 5.0;
                         Sides::new().show(
                             ui,
                             |ui| {
                                 heading(ui, &format!("v{tag}"), 13.5, t.accent);
-                                label(ui, date, 10.8, t.muted);
+                                label(ui, date, 10.8, t.dim);
                             },
                             |ui| if ui.link(RichText::new("View on GitHub").size(10.8).color(t.accent)).clicked() {
                                 drop(cx.call("OpenDownloadLink", json!([url])));
                             },
                         );
                         for line in lines {
-                            label(ui, &if *commits { format!("•  {line}") } else { line.clone() }, 12.0, t.muted);
+                            let left = if *commits { 13.5 } else { 0.0 };
+                            ui.horizontal_top(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                let (dot, _) = ui.allocate_exact_size(vec2(left, 18.0), Sense::hover());
+                                if *commits {
+                                    ui.painter().circle_filled(dot.min + vec2(3.5, 9.0), 2.0, t.accent.gamma_multiply(0.8));
+                                }
+                                para(ui, line, 12.0, t.desc, 1.5);
+                            });
                         }
                     });
                 },
@@ -311,28 +416,29 @@ fn entry(v: &Value) -> Option<(String, String, String, Vec<String>, bool)> {
 pub fn contact(ui: &mut Ui, cx: &mut Cx) {
     let t = cx.look;
     page(ui, 720.0, true, |ui, width| {
-        card(ui, &t, &format!("{}  Contact", icon::ENVELOPE), width, |ui| label(ui, "Get in touch with the MEW community", 12.8, t.muted));
+        card(ui, &t, &format!("{}  Contact", icon::ENVELOPE), width, |ui| para(ui, "Get in touch with the MEW community", 12.75, t.dim, 1.5));
+        ui.spacing_mut().item_spacing.y = 12.0;
         let blurple = Color32::from_rgb(0x58, 0x65, 0xf2);
         for (glyph, color, name, body, action, method) in [
             (icon::DISCORD_LOGO, blurple, "Discord", "Join the MEW community for help, suggestions, and updates.", "Join Server", "OpenDiscordLink"),
             (icon::HEART, t.accent, "Support MEW", "If MEW has been useful to you, consider supporting the development.", "Donate", "OpenDonationLink"),
         ] {
-            panel(ui, &t, width, Margin::same(19), |ui| {
+            panel(ui, &t, width, Margin::same(21), |ui| {
                 Sides::new().height(48.0).shrink_left().show(
                     ui,
                     |ui| {
                         let (rect, _) = ui.allocate_exact_size(Vec2::splat(48.0), Sense::hover());
                         ui.painter().rect_filled(rect, 10, color.gamma_multiply(0.15));
-                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, FontId::proportional(24.0), color);
-                        ui.add_space(6.0);
+                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, FontId::proportional(20.0), color);
+                        ui.add_space(7.0);
                         ui.vertical(|ui| {
-                            ui.add_space(6.0);
+                            ui.add_space(4.0);
                             ui.spacing_mut().item_spacing.y = 3.0;
                             heading(ui, name, 13.5, t.text2);
-                            label(ui, body, 11.3, t.muted);
+                            para(ui, body, 11.25, t.dim, 1.5);
                         });
                     },
-                    |ui| if button(ui, &t, &format!("{glyph} {action}"), false).clicked() {
+                    |ui| if button_in(ui, &t, &format!("{glyph} {action}"), false, 12.75, vec2(13.5, 6.75), None).clicked() {
                         drop(cx.call(method, json!([])));
                     },
                 );
