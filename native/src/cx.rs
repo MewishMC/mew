@@ -158,11 +158,14 @@ impl Cx {
             let row = ui.horizontal(|ui| {
                 ui.add_space((ui.available_width() - width) / 2.0);
                 let start = ui.cursor().left();
-                if button(ui, &t, ok, true).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                let confirm = button(ui, &t, ok, true).clicked();
+                let cancel = p.ask.is_some().then(|| button(ui, &t, "Cancel", false));
+                let enter = ui.input(|i| i.key_pressed(Key::Enter)) && !cancel.as_ref().is_some_and(|c| c.has_focus());
+                if confirm || enter {
                     self.confirmed = p.ask.as_ref().map(|a| a.1.clone());
                     close = true;
                 }
-                if p.ask.is_some() && button(ui, &t, "Cancel", false).clicked() {
+                if cancel.is_some_and(|c| c.clicked()) {
                     close = true;
                 }
                 ui.min_rect().right() - start
