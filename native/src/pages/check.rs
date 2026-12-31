@@ -50,7 +50,7 @@ impl Page {
             return;
         }
         if has_type(&path, &["rar"]) {
-            cx.popup(Kind::Warning, "Unzip it first", "Pack Check reads .mcpack and .zip files. Extract the .rar and drop the pack that comes out.");
+            cx.popup(Kind::Info, "Unzip it first", "Pack Check reads .mcpack and .zip files. Extract the .rar and drop the pack that comes out.");
             return;
         }
         let name = file_name(&path);
