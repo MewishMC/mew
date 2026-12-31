@@ -5,6 +5,8 @@ pub mod colors;
 pub mod editor;
 pub mod editor_art;
 pub mod editor_px;
+pub mod editor_save;
+pub mod editor_view;
 pub mod exporter;
 pub mod info;
 pub mod jsonui;
