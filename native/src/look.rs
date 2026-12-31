@@ -365,6 +365,14 @@ impl Painter {
         look
     }
 
+    /// The backdrop cropped into a small preview.
+    pub fn paint_sample(&self, ui: &Ui, rect: Rect) {
+        if let Some(b) = &self.backdrop {
+            let uv = cover(b.resolution_vec2(), rect, rect);
+            ui.painter().add(epaint::RectShape::filled(rect, 4, Color32::WHITE).with_texture(b.id(), uv));
+        }
+    }
+
     pub fn paint_backdrop(&self, ui: &Ui, rect: Rect) {
         if let Some(b) = &self.backdrop {
             let uv = cover(b.resolution_vec2(), ui.ctx().content_rect(), rect);
@@ -400,6 +408,12 @@ fn set_fonts(ctx: &Context, a: &Appearance) {
     fonts.font_data.insert("icons".into(), egui_phosphor::Variant::Fill.font_data().into());
     body.push("icons".into());
     strong.push("icons".into());
+    // Marks and stars, in pack names too, that Segoe UI itself lacks.
+    if let Ok(data) = std::fs::read(dir.join("seguisym.ttf")) {
+        fonts.font_data.insert("symbols".into(), FontData::from_owned(data).into());
+        body.push("symbols".into());
+        strong.push("symbols".into());
+    }
     let mut mono = body.clone();
     if let Ok(data) = std::fs::read(dir.join("consola.ttf")) {
         fonts.font_data.insert("mono".into(), FontData::from_owned(data).into());
@@ -482,7 +496,10 @@ pub fn home_card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl F
 
 /// An Appearance card: its rows bring their own padding.
 pub fn row_card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-    card_in(ui, t, width, Margin { left: 18, right: 18, top: 6, bottom: 2 }, |ui| strip_in(ui, t, title, vec2(18.5, 39.0), 12.0, 1.44), body)
+    card_in(ui, t, width, Margin { left: 18, right: 18, top: 6, bottom: 2 }, |ui| strip_in(ui, t, title, vec2(18.5, 39.0), 12.0, 1.44), |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        body(ui)
+    })
 }
 
 fn card_in<R>(ui: &mut Ui, t: &Look, width: f32, margin: Margin, strip: impl FnOnce(&mut Ui), body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
