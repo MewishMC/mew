@@ -1,6 +1,6 @@
 //! Pack Viewer: the native version of PackViewer.vue.
 use super::{
-    jsonui,
+    exporter, jsonui,
     viewer_gl::{Gl, Sky},
     viewer_items::{Items, Place, title_case},
     viewer_list::{List, background, done, load, thumbnail},
@@ -308,7 +308,7 @@ pub struct Page {
     moved_at: f64,
     deleting: Option<Reply>,
     exporting: Option<Reply>,
-    show_exporter: bool,
+    exporter: exporter::Page,
     stage: jsonui::Page,
     asked_debug: Option<Reply>,
     debug: bool,
@@ -345,11 +345,7 @@ impl Page {
         if let Some(open) = &mut self.open {
             open.items.dialogs(ui, cx, &self.gl, &mut self.saves);
         }
-        if self.show_exporter {
-            // MERGE(exporter): show exporter::Page here with `show` and `active` true, and set `show_exporter`
-            // to false when its ui() says it closed. Until then the button does nothing.
-            self.show_exporter = false;
-        }
+        self.exporter.ui(ui, cx);
         self.gl.work(ui);
         if cx.go.is_some_and(|p| p != cx.page) {
             // Nothing is drawn while another page is open, so this is the last chance to free video memory.
@@ -490,7 +486,8 @@ impl Page {
         buttons.push((icon::CORNERS_OUT, "Fullscreen preview", plain(&t)));
         buttons.push((icon::FOLDER_OPEN, "Open pack folder", plain(&t)));
         if self.list.server {
-            buttons.push((icon::EXPORT, "Export all visible server packs", plain(&t)));
+            let glyph = if self.exporting.is_some() { icon::CIRCLE_NOTCH } else { icon::EXPORT };
+            buttons.push((glyph, "Export all visible server packs", plain(&t)));
         } else {
             let (glyph, name) = if confirming { (icon::WARNING, "Click again to delete") } else { (icon::TRASH, "Delete pack") };
             buttons.push((glyph, name, danger));
@@ -818,7 +815,7 @@ impl Page {
                 *open = Open::new(open.place.clone(), o, cx);
                 (open.player, open.previewing) = (player, previewing);
             }
-            Act::Export => self.show_exporter = true,
+            Act::Export => self.exporter.show = true,
         }
     }
 
