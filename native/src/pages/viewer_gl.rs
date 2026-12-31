@@ -28,14 +28,12 @@ impl Texture {
 /// A sky's six faces, in the order +X, -X, +Y, -Y, +Z, -Z. They leave normal memory once uploaded.
 pub struct Sky {
     faces: Mutex<Option<[RgbaImage; 6]>>,
-    pub bytes: usize,
     key: Arc<()>,
 }
 
 impl Sky {
     pub fn new(faces: [RgbaImage; 6]) -> Arc<Self> {
-        let bytes = faces.iter().map(|f| f.len()).sum();
-        Arc::new(Self { faces: Mutex::new(Some(faces)), bytes, key: Arc::default() })
+        Arc::new(Self { faces: Mutex::new(Some(faces)), key: Arc::default() })
     }
 
     /// Hands over the faces, once.

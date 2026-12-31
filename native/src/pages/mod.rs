@@ -14,5 +14,8 @@ pub mod sky;
 pub mod viewer;
 pub mod viewer_gif;
 pub mod viewer_gl;
+pub mod viewer_items;
+pub mod viewer_list;
 pub mod viewer_model;
+pub mod viewer_parts;
 pub mod viewer_sky;
