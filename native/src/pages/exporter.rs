@@ -287,25 +287,29 @@ fn path_box(ui: &mut Ui, t: &Look, path: &str) {
 
 fn pack_card(ui: &mut Ui, t: &Look, width: f32, name: &str, description: &str, icons: &Icons, on: bool) -> Response {
     let rect = panel(ui, t, width, Margin::symmetric(13, 11), |ui| {
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 11.0;
-            let (face, _) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
-            let p = ui.painter();
-            if !icons.paint(p, name, face, 4) {
-                p.rect_filled(face, 4, t.hover3);
-            }
-            if on {
-                p.rect_filled(face, 4, Color32::from_black_alpha(128));
-                p.text(face.center(), Align2::CENTER_CENTER, icon::CHECK, FontId::proportional(18.0), t.accent);
-            }
-            ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                ui.add(Label::new(t.coded(name, 12.0, t.text)).selectable(false).wrap());
-                if !description.is_empty() {
-                    ui.add(Label::new(t.coded(description, 10.5, t.muted)).selectable(false).wrap());
-                }
-            });
-        });
+        let text = [t.coded(name, 12.0, t.text), t.coded(description, 10.5, t.muted)].into_iter().filter(|j| !j.text.is_empty()).map(|mut job| {
+            job.wrap.max_width = ui.available_width() - 51.0;
+            ui.painter().layout_job(job)
+        }).collect::<Vec<_>>();
+        let height = text.iter().map(|g| g.size().y + 2.0).sum::<f32>() - 2.0;
+        let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), height.max(40.0)), Sense::hover());
+        let face = Rect::from_center_size(area.left_center() + vec2(20.0, 0.0), Vec2::splat(40.0));
+        let p = ui.painter();
+        if !icons.paint(p, name, face, 4) {
+            p.rect_filled(face, 4, t.hover3);
+        }
+        if on {
+            p.rect_filled(face, 4, Color32::from_black_alpha(128));
+            // Drawn, because none of the loaded fonts has a plain check mark.
+            let c = face.center();
+            p.line(vec![c + vec2(-6.0, 0.5), c + vec2(-2.0, 4.5), c + vec2(6.0, -5.0)], Stroke::new(2.5, t.accent));
+        }
+        let mut at = pos2(face.right() + 11.0, area.center().y - height / 2.0);
+        for galley in text {
+            let y = galley.size().y + 2.0;
+            p.galley(at, galley, t.text);
+            at.y += y;
+        }
     }).response.rect;
     let r = ui.interact(rect, ui.scope_id().with(("pack", name)), Sense::click());
     r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, t.coded(name, 12.0, t.text).text));
