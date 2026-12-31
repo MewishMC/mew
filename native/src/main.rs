@@ -166,78 +166,81 @@ impl Mew {
         let ball = Rect::from_min_size(bar.min + vec2(4.0, 2.0), Vec2::splat(28.0));
         p.image(self.ball[t.dark as usize].id(), ball, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
         let mid = bar.center().y - 1.0;
-        let end = spaced(ui, pos2(46.0, mid), &self.cx.page.to_uppercase(), bold(11.7), Color32::WHITE, 1.4);
-        p.vline(end + 14.0, bar.y_range(), edge);
+        let end = spaced(ui, pos2(bar.left() + 46.0, mid), &self.cx.page.to_uppercase(), bold(11.7), Color32::WHITE, 1.4);
+        p.vline(end + 15.0, bar.y_range(), edge);
 
         let mut x = bar.right() - 36.0;
-        for (name, cmd) in [
-            ("Close", ViewportCommand::Close),
-            ("Maximise or restore", ViewportCommand::Maximized(!max)),
-            ("Minimise", ViewportCommand::Minimized(true)),
+        for (glyph, name, cmd) in [
+            (icon::X, "Close", ViewportCommand::Close),
+            if max { (icon::COPY, "Restore", ViewportCommand::Maximized(false)) } else { (icon::CORNERS_OUT, "Maximise", ViewportCommand::Maximized(true)) },
+            (icon::MINUS, "Minimise", ViewportCommand::Minimized(true)),
         ] {
             let rect = Rect::from_min_size(pos2(x, mid - 11.0), vec2(28.0, 22.0));
             let r = ui.interact(rect, ui.scope_id().with(name), Sense::click());
             r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
-            if r.hovered() {
-                p.rect_filled(rect, 4, t.accent_dark);
+            if r.hovered() || r.has_focus() {
+                let fill = if name == "Close" { t.accent_dark } else { Color32::from_black_alpha(46) };
+                p.rect(rect, 4, fill, edge, StrokeKind::Inside);
             }
-            let (g, pen) = (Rect::from_center_size(rect.center(), Vec2::splat(9.0)), Stroke::new(1.5, Color32::WHITE));
-            match cmd {
-                ViewportCommand::Close => {
-                    p.line_segment([g.left_top(), g.right_bottom()], pen);
-                    p.line_segment([g.right_top(), g.left_bottom()], pen);
-                }
-                ViewportCommand::Maximized(_) => _ = p.rect_stroke(g, 1, pen, StrokeKind::Middle),
-                _ => _ = p.hline(g.x_range(), g.center().y, pen),
-            }
-            if r.clicked() {
+            let sink = if r.is_pointer_button_down_on() { 1.0 } else { 0.0 };
+            p.text(rect.center() + vec2(0.0, sink), Align2::CENTER_CENTER, glyph, FontId::proportional(12.0), Color32::WHITE);
+            if r.on_hover_text(name).clicked() {
                 ui.send_viewport_cmd(cmd);
             }
             x -= 32.0;
         }
-        p.vline(x + 22.0, bar.y_range(), edge);
+        p.vline(x + 23.0, bar.y_range(), edge);
     }
 
     fn sidebar(&mut self, ui: &mut Ui) {
         let t = self.cx.look;
         let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
         let frame = Rect::from_min_size(head.min + vec2(4.0, 0.0), Vec2::splat(38.0));
-        ui.painter().rect(frame, 10, t.accent_soft, Stroke::new(1.0, t.accent_dark), StrokeKind::Inside);
+        ui.painter().rect(frame, 10, t.accent_soft, Stroke::new(1.0, t.accent_border), StrokeKind::Inside);
         let size = self.logo.resolution_vec2();
-        let logo = Rect::from_center_size(frame.center(), size * (33.0 / size.max_elem()));
+        let logo = Rect::from_center_size(frame.center(), size * (32.0 / size.max_elem()));
         ui.painter().image(self.logo.id(), logo, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
-        spaced(ui, frame.right_top() + vec2(10.0, 11.0), "MEW", bold(15.0), t.text, 0.2);
-        spaced(ui, frame.right_top() + vec2(10.0, 28.0), "BEDROCK PACK TOOLS", FontId::proportional(9.5), t.muted, 0.6);
+        spaced(ui, frame.right_top() + vec2(10.0, 9.0), "MEW", bold(15.0), t.text, 0.2);
+        spaced(ui, frame.right_top() + vec2(10.0, 29.0), "BEDROCK PACK TOOLS", FontId::proportional(9.5), t.muted, 0.6);
         ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(1.0, t.line));
         ui.add_space(12.0);
 
         ui.spacing_mut().item_spacing.y = 1.0;
-        for (title, items) in NAV {
-            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 17.0), Sense::hover());
+        let foot = ui.max_rect();
+        ui.painter().hline(foot.x_range(), foot.bottom() - 24.0, Stroke::new(1.0, t.line));
+        let version = if self.update.current.is_empty() { "—" } else { &self.update.current };
+        spaced(ui, foot.left_bottom() + vec2(4.0, -7.0), &format!("v{version}"), FontId::proportional(10.0), t.version, 0.3);
+        let room = ui.available_height() - 25.0;
+        ScrollArea::vertical().max_height(room).auto_shrink(false).show(ui, |ui| for (title, items) in NAV {
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 19.0), Sense::hover());
             spaced(ui, rect.left_center() + vec2(12.0, -1.0), &title.to_uppercase(), bold(9.0), t.muted, 0.9);
             for (glyph, name) in *items {
                 let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), Sense::click());
+                let rect = rect.shrink2(vec2(2.0, 0.0));
                 r.widget_info(|| WidgetInfo::labeled(Role::Button, true, *name));
                 let active = self.cx.page == *name;
-                let (font, color) = if active { (bold(12.5), t.accent_light) } else { (FontId::proportional(12.5), t.muted) };
+                let (font, color) = if active { (bold(12.5), if self.cx.appearance.neutral { t.text } else { t.accent_light })
+                } else {
+                    (FontId::proportional(12.5), if r.hovered() { t.text2 } else { t.muted })
+                };
                 let p = ui.painter();
                 if active {
                     p.rect_filled(rect, 8, t.accent_soft);
                     p.rect_filled(Rect::from_min_max(rect.min + vec2(0.0, 8.0), pos2(rect.left() + 3.0, rect.bottom() - 8.0)), 2, t.accent);
-                } else if r.hovered() || r.has_focus() {
+                } else if r.hovered() {
                     p.rect_filled(rect, 8, t.hover);
                 }
-                p.text(rect.left_center() + vec2(21.0, 0.0), Align2::CENTER_CENTER, *glyph, FontId::proportional(17.0), if active { t.accent } else { color });
-                p.text(rect.left_center() + vec2(42.0, 0.0), Align2::LEFT_CENTER, *name, font, color);
+                if r.has_focus() {
+                    p.rect_stroke(rect, 8, Stroke::new(2.0, t.accent), StrokeKind::Inside);
+                }
+                p.text(rect.left_center() + vec2(22.0, 0.0), Align2::CENTER_CENTER, *glyph, FontId::proportional(17.0), if active { t.accent } else { color });
+                p.text(rect.left_center() + vec2(43.0, 0.0), Align2::LEFT_CENTER, *name, font, color);
                 if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                     self.cx.go = Some(name);
                 }
             }
             ui.add_space(9.0);
-        }
-        let foot = ui.max_rect();
-        ui.painter().hline(foot.x_range(), foot.bottom() - 20.0, Stroke::new(1.0, t.line));
-        ui.painter().text(foot.left_bottom() + vec2(4.0, 0.0), Align2::LEFT_BOTTOM, &format!("v{}", self.update.current), FontId::proportional(10.0), t.accent_light);
+        });
     }
 
     fn content(&mut self, ui: &mut Ui) {
@@ -353,13 +356,13 @@ impl eframe::App for Mew {
             self.update.dismissed = hide;
         }
         let right = self.cx.appearance.right;
-        let margin = Margin { left: if right { 6 } else { 12 }, right: if right { 12 } else { 6 }, top: 12, bottom: 12 };
+        let margin = Margin { left: if right { 0 } else { 10 }, right: if right { 10 } else { 0 }, top: 10, bottom: 10 };
         let side = if right { Panel::right("nav-right") } else { Panel::left("nav") };
-        side.frame(bare.inner_margin(margin)).exact_size(250.0).resizable(false).show_separator_line(false).show(ui, |ui| {
+        side.frame(bare.inner_margin(margin)).exact_size(242.0).resizable(false).show_separator_line(false).show(ui, |ui| {
             let t = self.cx.look;
             let size = ui.available_size();
-            look::panel(ui, &t, size.x, Margin { left: 12, right: 12, top: 14, bottom: 10 }, |ui| {
-                ui.set_min_height(size.y - 24.0);
+            look::panel(ui, &t.solid(), size.x, Margin { left: 14, right: 14, top: 16, bottom: 14 }, |ui| {
+                ui.set_min_height(size.y - 30.0);
                 self.sidebar(ui);
             });
         });
