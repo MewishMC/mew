@@ -453,7 +453,7 @@ impl Page {
                 self.stage.ui(ui, cx);
                 return;
             }
-            ScrollArea::vertical().max_height(height).show(ui, |ui| {
+            ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
                 ui.set_width(width);
                 close = self.head(ui, cx);
                 let (rect, _) = ui.allocate_exact_size(vec2(width, 400.0), Sense::hover());
@@ -495,7 +495,7 @@ impl Page {
             let (glyph, name) = if confirming { (icon::WARNING, "Click again to delete") } else { (icon::TRASH, "Delete pack") };
             buttons.push((glyph, name, danger));
         }
-        buttons.push((icon::X, "Close", plain(&t)));
+        buttons.push((CROSS, "Close", plain(&t)));
 
         let room = buttons.len() as f32 * 37.0;
         let row = ui.horizontal(|ui| {
@@ -884,7 +884,7 @@ impl Page {
             }
             let red = Color32::from_rgb(0xe7, 0x4c, 0x3c);
             let at = Rect::from_center_size(below.right_center() - vec2(32.0, 0.0), Vec2::splat(38.0));
-            close = icon_button(ui, at, icon::X, "Close (Esc)", (red.gamma_multiply(0.8), red, Color32::WHITE)).clicked();
+            close = icon_button(ui, at, CROSS, "Close (Esc)", (red.gamma_multiply(0.8), red, Color32::WHITE)).clicked();
         });
         // Arrow keys belong to a slider or menu that has the focus.
         if modal.is_top_modal && !modal.any_popup_open && ui.memory(|m| m.focused().is_none()) {

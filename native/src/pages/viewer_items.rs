@@ -169,7 +169,7 @@ impl Items {
             caption(ui, &t, rect, &title_case(name), t.muted);
             let hot = ui.rect_contains_pointer(rect);
             for (at, glyph, color, what) in [
-                (art.right_top(), icon::X, Color32::from_rgb(0xe7, 0x4c, 0x3c), "Remove"),
+                (art.right_top(), CROSS, Color32::from_rgb(0xe7, 0x4c, 0x3c), "Remove"),
                 (art.left_top(), icon::CUBE, Color32::from_rgb(0x29, 0x80, 0xb9), "See this item in 3D:"),
             ] {
                 let spot = Rect::from_center_size(at + vec2(if what == "Remove" { -3.0 } else { 3.0 }, 3.0), Vec2::splat(14.0));
@@ -177,7 +177,7 @@ impl Items {
                 r.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{what} {}", title_case(name))));
                 if hot || r.has_focus() {
                     ui.painter().rect_filled(spot, 4, color);
-                    ui.painter().text(spot.center(), Align2::CENTER_CENTER, glyph, FontId::proportional(9.0), Color32::WHITE);
+                    ui.painter().text(spot.center(), Align2::CENTER_CENTER, glyph, FontId::proportional(if glyph == CROSS { 13.0 } else { 9.0 }), Color32::WHITE);
                 }
                 if r.clicked() {
                     *(if what == "Remove" { &mut remove } else { &mut show }) = Some(name.clone());
@@ -235,7 +235,7 @@ impl Items {
                     let rows = names.len().div_ceil(n);
                     ui.spacing_mut().item_spacing.y = 6.0;
                     let height = ui.ctx().content_rect().height() * 0.6;
-                    ScrollArea::vertical().max_height(height).show_rows(ui, 62.0, rows, |ui, rows| {
+                    ScrollArea::vertical().max_height(height).min_scrolled_height(height).show_rows(ui, 62.0, rows, |ui, rows| {
                         for row in rows {
                             let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 62.0), Sense::hover());
                             for (k, name) in names.iter().skip(row * n).take(n).enumerate() {
@@ -287,7 +287,7 @@ impl Items {
                 ui.add_space(15.0);
                 ui.horizontal_top(|ui| {
                     ui.spacing_mut().item_spacing = vec2(15.0, 6.0);
-                    ui.add_space((ui.available_width() - 3.0 * 160.0 - 2.0 * 15.0) / 2.0 - 15.0);
+                    ui.add_space((ui.available_width() - 3.0 * 160.0 - 2.0 * 15.0) / 2.0);
                     for (name, spins, camera) in views {
                         ui.allocate_ui_with_layout(vec2(160.0, 0.0), Layout::top_down(Align::Center), |ui| {
                             let (rect, _) = ui.allocate_exact_size(Vec2::splat(160.0), Sense::hover());

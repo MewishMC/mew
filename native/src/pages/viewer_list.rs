@@ -372,7 +372,7 @@ pub fn search(ui: &mut Ui, t: &Look, query: &mut String, width: f32, hint: &str)
     ui.painter().text(rect.left_center() + vec2(17.0, 0.0), Align2::CENTER_CENTER, icon::MAGNIFYING_GLASS, FontId::proportional(13.0), t.muted);
     if !query.is_empty() {
         let clear = Rect::from_center_size(rect.right_center() - vec2(15.0, 0.0), Vec2::splat(18.0));
-        let r = ui.put(clear, Button::new(RichText::new(icon::X).size(11.0).color(t.muted)).frame(false));
+        let r = ui.put(clear, Button::new(RichText::new("×").size(17.0).color(t.muted)).frame(false));
         r.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Clear search"));
         if r.clicked() {
             query.clear();

@@ -2,10 +2,11 @@
 use super::{viewer_gif, viewer_gl::{Gl, Scene}, viewer_list::background};
 use crate::{cx::*, look::*};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use image::{ImageFormat, RgbaImage};
 use std::{path::PathBuf, sync::mpsc::{Receiver, TryRecvError}};
 
+/// The icon font's own cross is a filled box.
+pub const CROSS: &str = "×";
 pub const RED_SOFT: Color32 = Color32::from_rgb(0xf8, 0x71, 0x71);
 
 pub enum Part<'a> {
@@ -41,7 +42,7 @@ pub fn flow<A: Copy>(ui: &mut Ui, t: &Look, parts: &[(Part, A)]) -> Option<(A, S
         }
         ui.horizontal(|ui| {
             ui.set_min_height(28.0);
-            ui.add_space(((room - width) / 2.0 - GAP).max(0.0));
+            ui.add_space(((room - width) / 2.0).max(0.0));
             for (i, (part, act)) in parts.iter().enumerate().take(to).skip(from) {
                 match part {
                     Part::Button { text, on, enabled, tip } => {
@@ -99,7 +100,7 @@ pub fn icon_button(ui: &mut Ui, rect: Rect, glyph: &str, name: &str, (fill, edge
     let fill = if hot { fill.lerp_to_gamma(color, 0.12) } else { fill };
     let edge = if hot { edge.lerp_to_gamma(color, 0.5) } else { edge };
     ui.painter().rect(rect, 4, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, FontId::proportional(rect.height().min(34.0) * 0.5), color);
+    ui.painter().text(rect.center(), Align2::CENTER_CENTER, glyph, FontId::proportional(rect.height().min(34.0) * if glyph == CROSS { 0.8 } else { 0.5 }), color);
     r.on_hover_text(name)
 }
 
@@ -114,7 +115,7 @@ pub fn dialog(ui: &Ui, t: &Look, id: &str, width: f32, title: &str, body: impl F
         let (head, _) = ui.allocate_exact_size(vec2(width, 57.0), Sense::hover());
         ui.painter().text(head.left_center() + vec2(15.0, 0.0), Align2::LEFT_CENTER, title, bold(14.25), t.text);
         let at = Rect::from_center_size(head.right_center() - vec2(31.0, 0.0), Vec2::splat(32.0));
-        close = icon_button(ui, at, icon::X, "Close", plain(t)).clicked();
+        close = icon_button(ui, at, CROSS, "Close", plain(t)).clicked();
         ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(1.0, t.track));
         body(ui);
     });
