@@ -35,8 +35,10 @@ pub fn lines(node: &Node) -> Vec<f64> {
     text.split('\n').filter(|l| !l.is_empty()).map(|l| l.chars().count() as f64 * CHAR[0] * scale).collect()
 }
 
-pub fn wrapped(width: f64, room: f64) -> f64 {
-    if room > 0.0 { (width / room).ceil().max(1.0) } else { 1.0 }
+/// How many rows a line of this width takes; a row holds whole characters only.
+pub fn wrapped(width: f64, room: f64, scale: f64) -> f64 {
+    let row = (room / (CHAR[0] * scale) + 0.0001).floor() * CHAR[0] * scale;
+    if row > 0.0 { (width / row - 0.0001).ceil().max(1.0) } else { 1.0 }
 }
 
 struct Around<'a> {
@@ -44,9 +46,11 @@ struct Around<'a> {
     me: usize,
     /// What is left in a stack for each child that fills.
     fill: Known,
+    /// The cell size a grid gives children without a size of their own.
+    cell: Known,
 }
 
-const ALONE: Around = Around { siblings: &[], me: 0, fill: [None, None] };
+const ALONE: Around = Around { siblings: &[], me: 0, fill: [None, None], cell: [None, None] };
 
 fn vertical(node: &Node) -> bool {
     node.text("orientation") != Some("horizontal")
@@ -97,7 +101,7 @@ fn length(node: &Node, spec: &Value, axis: usize, parent: Known, own: Known, aro
                 let others = around.siblings.iter().enumerate().filter(|(i, s)| *i != around.me && s.visible.get() && !depends(s, axis, "%sm"));
                 n / 100.0 * others.filter_map(|(_, s)| size(s, parent, &ALONE)[axis]).fold(0.0, f64::max)
             }
-            "default" => natural(node, axis, parent, own)?,
+            "default" => around.cell[axis].or_else(|| natural(node, axis, parent, own))?,
             _ => return None,
         };
     }
@@ -117,11 +121,11 @@ fn natural(node: &Node, axis: usize, parent: Known, own: Known) -> Option<f64> {
                 widest
             } else {
                 let room = own[0].unwrap_or(widest);
-                lines.iter().map(|w| wrapped(*w, room)).sum::<f64>() * CHAR[1] * scale
+                lines.iter().map(|w| wrapped(*w, room, scale)).sum::<f64>() * CHAR[1] * scale
             })
         }
         "stack_panel" if (axis == 1) == vertical(node) => Some(content(node, axis, own, false)),
-        "grid" => Some(content(node, axis, own, false)),
+        "grid" if node.props.contains_key("size") || !node.children.is_empty() => Some(content(node, axis, own, false)),
         "scrollbar_box" if axis == 1 => {
             let share = node.thumb.get();
             Some(if share < 1.0 { (parent[axis]? * share).ceil() } else { parent[axis]? })
@@ -130,8 +134,30 @@ fn natural(node: &Node, axis: usize, parent: Known, own: Known) -> Option<f64> {
     }
 }
 
+/// What each filling child of a stack gets along its direction, once the stack's own size is known.
+fn left_over(node: &Node, own: Known) -> Known {
+    let mut fill: Known = [Some(0.0), Some(0.0)];
+    if node.kind != "stack_panel" {
+        return fill;
+    }
+    let main = if vertical(node) { 1 } else { 0 };
+    let shown = || node.children.iter().enumerate().filter(|(_, c)| c.visible.get());
+    let fills = shown().filter(|(_, c)| depends(c, main, "fill")).count();
+    fill[main] = match own[main] {
+        Some(room) if fills > 0 => {
+            let taken: f64 = shown().filter_map(|(me, c)| size(c, own, &Around { siblings: &node.children, me, ..ALONE })[main]).sum();
+            Some(((room - taken) / fills as f64).max(0.0))
+        }
+        _ => None,
+    };
+    fill
+}
+
 /// The room a control's visible children take along one axis: their sum, or the largest.
 fn content(node: &Node, axis: usize, own: Known, largest: bool) -> f64 {
+    if node.kind == "label" {
+        return natural(node, axis, [None, None], own).unwrap_or(0.0);
+    }
     if node.kind == "grid" {
         let cells: Vec<Known> = node.children.iter().map(|c| size(c, own, &ALONE)).collect();
         let cell = cells.iter().filter_map(|c| c[axis]).fold(0.0, f64::max);
@@ -142,8 +168,9 @@ fn content(node: &Node, axis: usize, own: Known, largest: bool) -> f64 {
         };
         return cell * count;
     }
+    let fill = left_over(node, own);
     let sizes = node.children.iter().enumerate().filter(|(_, c)| c.visible.get()).map(|(me, c)| {
-        size(c, own, &Around { siblings: &node.children, me, fill: [None, None] })[axis].unwrap_or(0.0)
+        size(c, own, &Around { siblings: &node.children, me, fill, ..ALONE })[axis].unwrap_or(0.0)
     });
     if largest { sizes.fold(0.0, f64::max) } else { sizes.sum() }
 }
@@ -173,7 +200,7 @@ fn anchor(name: Option<&str>) -> [f64; 2] {
 
 fn offset(node: &Node, room: [f64; 2], own: [f64; 2]) -> [f64; 2] {
     [0, 1].map(|axis| {
-        axis_of(node, "offset", axis).and_then(|s| length(node, s, axis, room.map(Some), own.map(Some), &ALONE)).unwrap_or(0.0)
+        axis_of(node, "offset", axis).filter(|s| *s != "default").and_then(|s| length(node, s, axis, room.map(Some), own.map(Some), &ALONE)).unwrap_or(0.0)
     })
 }
 
@@ -234,17 +261,12 @@ fn push<'a>(placed: Placed<'a>, out: &mut Vec<Placed<'a>>) {
     };
     out.push(placed);
     let room = [Some(w), Some(h)];
+    let dims = pair(node.props.get("grid_dimensions")).filter(|_| node.kind == "grid");
+    let cell = dims.map_or([None, None], |d| [Some(w / d[0].max(1.0)), Some(h / d[1].max(1.0))]);
     let stack = node.kind == "stack_panel";
     let main = if vertical(node) { 1 } else { 0 };
-    let around = |me, fill| Around { siblings: &node.children, me, fill };
-    let mut fill: Known = [Some(0.0), Some(0.0)];
-    if stack {
-        let shown = || node.children.iter().enumerate().filter(|(_, c)| c.visible.get());
-        let fills = shown().filter(|(_, c)| depends(c, main, "fill")).count();
-        let taken: f64 = shown().filter_map(|(i, c)| size(c, room, &around(i, [None, None]))[main]).sum();
-        fill[main] = Some(((room[main].unwrap() - taken) / fills.max(1) as f64).max(0.0));
-        fill[1 - main] = room[1 - main];
-    }
+    let around = |me, fill| Around { siblings: &node.children, me, fill, cell };
+    let fill = left_over(node, room);
     let mut along = 0.0;
     for (i, child) in node.children.iter().enumerate() {
         let own = size(child, room, &around(i, fill)).map(|s| s.unwrap_or(0.0));
@@ -258,9 +280,11 @@ fn push<'a>(placed: Placed<'a>, out: &mut Vec<Placed<'a>>) {
                 along += own[main];
             }
         } else if node.kind == "grid" {
-            at = cell(node, child, [w, h], own);
+            at = grid_place(node, child, [w, h], own);
         } else if child.kind == "scrollbar_box" {
             at[1] = 0.0;
+        } else if child.kind == "slider_box" {
+            at[0] = own[0] / -2.0;
         }
         let rect = [x + at[0], y + at[1], own[0], own[1]];
         let layer = layer + child.number("layer").unwrap_or(0.0) as i64;
@@ -269,7 +293,7 @@ fn push<'a>(placed: Placed<'a>, out: &mut Vec<Placed<'a>>) {
 }
 
 /// Where a grid puts one cell.
-fn cell(grid: &Node, child: &Node, room: [f64; 2], own: [f64; 2]) -> [f64; 2] {
+fn grid_place(grid: &Node, child: &Node, room: [f64; 2], own: [f64; 2]) -> [f64; 2] {
     let dims = pair(grid.props.get("grid_dimensions"));
     let step = dims.map_or(own, |d| [room[0] / d[0].max(1.0), room[1] / d[1].max(1.0)]);
     let at = match (pair(child.props.get("grid_position")), child.item) {

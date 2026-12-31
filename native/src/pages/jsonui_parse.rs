@@ -226,6 +226,7 @@ pub fn text_of(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
         Value::Number(n) => n.as_f64().unwrap_or_default().to_string(),
+        Value::Null => String::new(),
         v => v.to_string(),
     }
 }
@@ -266,6 +267,7 @@ fn apply(op: &str, a: &Value, b: &Value) -> Option<Value> {
         "or" => (truthy(a) || truthy(b)).into(),
         "=" => match numbers {
             Some((x, y)) => x == y,
+            None if a.is_null() || b.is_null() => text_of(a) == text_of(b),
             None => a == b,
         }.into(),
         "<" => numbers.is_some_and(|(x, y)| x < y).into(),
