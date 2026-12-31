@@ -495,7 +495,8 @@ impl Page {
             if !self.transparent {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().interact_size = vec2(36.0, 28.0);
-                    ui.color_edit_button_srgb(&mut self.fill);
+                    let swatch = ui.color_edit_button_srgb(&mut self.fill).rect;
+                    ui.painter().rect_stroke(swatch, 4, Stroke::new(1.0, t.strong), StrokeKind::Inside);
                     label(ui, &hex(self.fill), 12.0, t.muted);
                 });
             }
@@ -513,7 +514,7 @@ impl Page {
             }
             let merge = match count {
                 0 => "Merge into Pack".to_owned(),
-                n => format!("Merge into {n} pack{} ✓", if n > 1 { "s" } else { "" }),
+                n => format!("Merge into {n} pack{} {}", if n > 1 { "s" } else { "" }, icon::CHECK_FAT),
             };
             if button(ui, &t, &merge, true).clicked() {
                 self.open_drawer(ui, cx);
@@ -607,7 +608,7 @@ impl Page {
                     ui,
                     |ui| heading(ui, "Merge into Pack", 15.0, t.accent),
                     |ui| {
-                        let x = Button::new(RichText::new(icon::X).size(16.0).color(t.muted)).frame(false);
+                        let x = Button::new(RichText::new("×").size(22.0).color(t.muted)).frame(false);
                         let r = ui.add(x);
                         r.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));
                         close = r.on_hover_cursor(CursorIcon::PointingHand).clicked();
@@ -704,7 +705,7 @@ impl Drawer {
         let r = text_box(ui, &mut self.query, "Search packs...");
         if !self.query.is_empty() {
             let spot = Rect::from_center_size(r.rect.right_center() - vec2(14.0, 0.0), Vec2::splat(20.0));
-            let clear = ui.put(spot, Button::new(RichText::new(icon::X).size(11.0).color(t.muted)).frame(false));
+            let clear = ui.put(spot, Button::new(RichText::new("×").size(15.0).color(t.muted)).frame(false));
             clear.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Clear search"));
             if clear.on_hover_text("Clear search").clicked() {
                 self.query.clear();
@@ -846,12 +847,21 @@ fn pack_card(ui: &mut Ui, t: &Look, pack: &Pack, target: Target, draft: &mut Vec
             }
             if on {
                 ui.painter().rect_filled(rect, 4, Color32::from_black_alpha(128));
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::CHECK, FontId::proportional(18.0), t.accent);
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::CHECK_FAT, FontId::proportional(18.0), t.accent);
             }
             ui.vertical(|ui| {
-                ui.add(Label::new(t.coded(&pack.name, 12.0, t.text)).wrap().selectable(false));
+                let mut lines = vec![t.coded(&pack.name, 12.0, t.text)];
                 if !pack.desc.is_empty() {
-                    ui.add(Label::new(t.coded(&pack.desc, 10.5, t.muted)).wrap().selectable(false));
+                    lines.push(t.coded(&pack.desc, 10.5, t.muted));
+                }
+                let lines: Vec<_> = lines.into_iter().map(|mut job| {
+                    job.wrap.max_width = ui.available_width();
+                    ui.painter().layout_job(job)
+                }).collect();
+                let height: f32 = lines.iter().map(|l| l.size().y + 2.0).sum();
+                ui.add_space(((42.0 - height) / 2.0).max(0.0));
+                for line in lines {
+                    ui.add(Label::new(line).selectable(false));
                 }
             });
         });
