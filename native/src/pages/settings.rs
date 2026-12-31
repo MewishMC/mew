@@ -106,10 +106,11 @@ fn field(ui: &mut Ui, t: &Look, name: &str, desc: &str, hint: &str, draft: &mut 
     item(ui, t, |ui| {
         title(ui, t, name, desc);
         ui.add_space(7.0);
+        let typed = draft.is_some();
         let mut text = draft.take().unwrap_or(saved);
         let edit = text_box(ui, &mut text, hint);
         left = edit.lost_focus();
-        if edit.has_focus() || left {
+        if typed || edit.changed() {
             *draft = Some(text);
         }
     });
