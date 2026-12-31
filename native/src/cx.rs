@@ -318,16 +318,16 @@ pub fn drop_zone(ui: &mut Ui, t: &Look, hint: &str, types: &[&str], height: f32)
     let (rect, zone) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     let hot = zone.hovered() || zone.has_focus() || ui.input(|i| !i.raw.hovered_files.is_empty());
     if hot {
-        ui.painter().rect_filled(rect, 8, t.accent_soft);
+        ui.painter().rect_filled(rect, 8, t.glow);
     }
     let r = rect.shrink(1.0);
     let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
     ui.painter().extend(Shape::dashed_line(&corners, Stroke::new(2.0, if hot { t.accent } else { t.strong }), 7.0, 5.0));
     let mid = rect.center();
     let p = ui.painter();
-    p.text(mid - vec2(0.0, 24.0), Align2::CENTER_CENTER, icon::UPLOAD_SIMPLE, FontId::proportional(28.0), t.accent);
-    p.text(mid + vec2(0.0, 8.0), Align2::CENTER_CENTER, hint, FontId::proportional(12.0), t.text2);
-    p.text(mid + vec2(0.0, 26.0), Align2::CENTER_CENTER, "or click to browse", FontId::proportional(10.8), t.muted);
+    p.text(mid - vec2(0.0, 23.0), Align2::CENTER_CENTER, icon::UPLOAD_SIMPLE, FontId::proportional(28.0), t.accent);
+    p.text(mid + vec2(0.0, 6.0), Align2::CENTER_CENTER, hint, FontId::proportional(12.0), t.text2);
+    p.text(mid + vec2(0.0, 29.0), Align2::CENTER_CENTER, "or click to browse", FontId::proportional(10.8), t.muted);
     zone.widget_info(|| WidgetInfo::labeled(Role::Button, true, hint));
     if zone.on_hover_cursor(CursorIcon::PointingHand).clicked() {
         return pick(types);
@@ -354,7 +354,18 @@ pub fn file_name(path: &std::path::Path) -> String {
 
 /// A link box that starts by itself on paste, or on Enter.
 pub fn link_box(ui: &mut Ui, link: &mut String, hint: &str) -> Option<String> {
-    let edit = ui.add(TextEdit::singleline(link).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(10.0, 9.0)));
+    let (fill, idle, active) = (ui.visuals().extreme_bg_color, ui.visuals().widgets.inactive.bg_stroke, ui.visuals().selection.stroke);
+    let back = ui.painter().add(Shape::Noop);
+    let row = Frame::new().inner_margin(Margin::symmetric(13, 11)).show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(icon::LINK).size(13.0).weak());
+            let edit = TextEdit::singleline(link).hint_text(hint).font(FontId::proportional(13.0)).frame(Frame::NONE);
+            ui.add(edit.desired_width(f32::INFINITY))
+        }).inner
+    });
+    let edit = row.inner;
+    let edge = if edit.has_focus() { active } else { idle };
+    ui.painter().set(back, epaint::RectShape::new(row.response.rect, 4, fill, edge, StrokeKind::Inside));
     let pasted = edit.has_focus() && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))));
     let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
     let trimmed = link.trim();

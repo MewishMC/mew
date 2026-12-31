@@ -147,6 +147,15 @@ pub struct Look {
     pub accent_dark: Color32,
     pub accent_light: Color32,
     pub accent_soft: Color32,
+    pub accent_border: Color32,
+    pub glow: Color32,
+    pub glow2: Color32,
+    pub version: Color32,
+    /// --border-focus, --border-default, --text-desc and --text-dim.
+    pub focus: Color32,
+    pub edge: Color32,
+    pub desc: Color32,
+    pub dim: Color32,
     pub button: Color32,
     pub button_edge: Color32,
     pub button_text: Color32,
@@ -181,16 +190,20 @@ impl Look {
             Self {
                 dark, hue: a.hue, body: grey(2.0), chrome: grey(3.0), surface: grey(4.0), input: grey(5.0), hover: grey(8.0), hover3: grey(12.0),
                 track: grey(15.0), line: grey(12.0), ring: grey(12.0), strong: grey(25.0), text: Color32::WHITE,
-                text2: grey(82.0), muted: grey(64.0), accent: hue(71.0, 69.0), accent_dark: hue(60.0, 35.0),
-                accent_light: hue(60.0, 70.0), accent_soft: soft(0.15), button: grey(10.0), button_edge: grey(7.0),
+                text2: grey(82.0), muted: grey(66.0), accent: hue(71.0, 69.0), accent_dark: hue(60.0, 35.0),
+                accent_light: hue(60.0, 70.0), accent_soft: soft(0.15), accent_border: hue(60.0, 40.0),
+                glow: soft(0.1), glow2: soft(0.15), version: hue(50.0, 65.0), focus: hue(60.0, 55.0), edge: grey(15.0),
+                desc: grey(64.0), dim: grey(60.0), button: grey(10.0), button_edge: grey(7.0),
                 button_text: grey(80.0), checker: [grey(15.0), grey(10.0)], glass, screen,
             }
         } else {
             Self {
                 dark, hue: a.hue, body: grey(97.0), chrome: grey(95.0), surface: Color32::WHITE, input: grey(96.0), hover: grey(93.0), hover3: grey(89.0),
                 track: grey(85.0), line: grey(92.0), ring: grey(90.0), strong: grey(80.0), text: grey(10.0),
-                text2: grey(32.0), muted: grey(41.0), accent: hue(57.0, 60.0), accent_dark: hue(55.0, 38.0),
-                accent_light: hue(60.0, 50.0), accent_soft: soft(0.12), button: grey(93.0), button_edge: grey(78.0),
+                text2: grey(32.0), muted: grey(40.0), accent: hue(57.0, 60.0), accent_dark: hue(55.0, 38.0),
+                accent_light: hue(60.0, 50.0), accent_soft: soft(0.12), accent_border: soft(0.5),
+                glow: soft(0.12), glow2: soft(0.18), version: hue(40.0, 48.0), focus: hue(60.0, 55.0), edge: grey(90.0),
+                desc: grey(42.0), dim: grey(43.0), button: grey(93.0), button_edge: grey(78.0),
                 button_text: grey(25.0), checker: [grey(88.0), grey(91.0)], glass, screen,
             }
         }
@@ -205,17 +218,17 @@ impl Look {
         v.text_edit_bg_color = Some(self.input);
         v.override_text_color = Some(self.text2);
         v.selection.bg_fill = self.accent.gamma_multiply(0.45);
-        v.selection.stroke = Stroke::new(1.0, self.accent);
+        v.selection.stroke = Stroke::new(2.0, self.accent);
         v.slider_trailing_fill = true;
         for (w, edge) in [
-            (&mut v.widgets.inactive, self.strong),
-            (&mut v.widgets.hovered, self.accent),
+            (&mut v.widgets.inactive, self.edge),
+            (&mut v.widgets.hovered, self.edge),
             (&mut v.widgets.active, self.accent),
             (&mut v.widgets.open, self.accent),
         ] {
             w.bg_fill = self.input;
             w.weak_bg_fill = self.input;
-            w.bg_stroke = Stroke::new(1.0, edge);
+            w.bg_stroke = Stroke::new(2.0, edge);
             w.corner_radius = 4.into();
             w.expansion = 0.0;
         }
@@ -273,15 +286,26 @@ impl Look {
         job
     }
 
+    /// The same look without glass, for the sidebar and dialogs.
+    pub fn solid(mut self) -> Self {
+        self.glass = None;
+        self
+    }
+
     /// A panel's background: solid, or the blurred backdrop behind glass.
     fn panel_shape(&self, rect: Rect, radius: CornerRadius) -> Shape {
-        let ring = Shape::rect_stroke(rect, radius, Stroke::new(2.0, self.ring), StrokeKind::Inside);
+        let ring = Shape::rect_stroke(rect, radius, Stroke::new(2.0, self.ring), StrokeKind::Outside);
+        let shade = Color32::from_black_alpha(if self.dark { 89 } else { 15 });
+        let blurred = Shadow { offset: [0, 6], blur: 14, spread: 0, color: shade }.as_shape(rect, radius).into();
+        let mut shapes = vec![blurred, Shape::rect_filled(rect.translate(vec2(0.0, 5.0)).expand2(vec2(2.0, 0.0)), 8, shade)];
         let Some(g) = self.glass else {
-            return Shape::Vec(vec![Shape::rect_filled(rect, radius, self.surface), ring]);
+            shapes.extend([Shape::rect_filled(rect, radius, self.surface), ring]);
+            return Shape::Vec(shapes);
         };
         let fill = if self.dark { Color32::from_rgba_unmultiplied(12, 12, 14, 224) } else { Color32::from_rgba_unmultiplied(255, 255, 255, 237) };
         let image = epaint::RectShape::filled(rect, radius, Color32::WHITE).with_texture(g.image, cover(g.size, self.screen, rect));
-        Shape::Vec(vec![image.into(), Shape::rect_filled(rect, radius, fill), ring])
+        shapes.extend([image.into(), Shape::rect_filled(rect, radius, fill), ring]);
+        Shape::Vec(shapes)
     }
 }
 
@@ -414,6 +438,11 @@ pub fn heading(ui: &mut Ui, text: &str, size: f32, color: Color32) -> Response {
     ui.add(Label::new(RichText::new(text).font(bold(size)).color(color)).wrap())
 }
 
+/// A paragraph with the current app's line height, a multiple of its size.
+pub fn para(ui: &mut Ui, text: &str, size: f32, color: Color32, line: f32) -> Response {
+    ui.add(Label::new(RichText::new(text).size(size).color(color).line_height(Some(size * line))).wrap())
+}
+
 /// A bare panel of a fixed width.
 pub fn panel<R>(ui: &mut Ui, t: &Look, width: f32, margin: Margin, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
     let back = ui.painter().add(Shape::Noop);
@@ -421,26 +450,47 @@ pub fn panel<R>(ui: &mut Ui, t: &Look, width: f32, margin: Margin, body: impl Fn
         ui.set_width(width - margin.leftf() - margin.rightf());
         ui.with_layout(Layout::top_down(Align::Min), body).inner
     });
-    ui.painter().set(back, t.panel_shape(inner.response.rect, 7.into()));
+    ui.painter().set(back, t.panel_shape(inner.response.rect, 6.into()));
     inner
 }
 
 /// The pink strip that opens a card.
 pub fn strip(ui: &mut Ui, t: &Look, title: &str) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 39.0), Sense::hover());
+    strip_in(ui, t, title, vec2(17.0, 39.0), 12.0, 1.44);
+}
+
+/// `size` is the text's left edge and the strip's height.
+fn strip_in(ui: &mut Ui, t: &Look, title: &str, size: Vec2, font: f32, spacing: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), size.y), Sense::hover());
     let shape = CornerRadius { nw: 6, ne: 6, sw: 10, se: 10 };
     ui.painter().rect_filled(rect, shape, t.accent_dark);
     ui.painter().rect_filled(rect.with_max_y(rect.max.y - 3.0), shape, t.accent);
-    spaced(ui, rect.left_center() + vec2(16.0, -1.5), &title.to_uppercase(), bold(12.0), Color32::WHITE, 1.4);
+    let (pos, title) = (rect.left_center() + vec2(size.x, -1.5), title.to_uppercase());
+    spaced(ui, pos + vec2(0.0, 1.0), &title, bold(font), Color32::from_black_alpha(56), spacing);
+    spaced(ui, pos, &title, bold(font), Color32::WHITE, spacing);
 }
 
 /// A panel that opens with a pink title strip.
 pub fn card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    card_in(ui, t, width, Margin { left: 24, right: 24, top: 15, bottom: 24 }, |ui| strip(ui, t, title), body)
+}
+
+/// A Home card, whose title is larger.
+pub fn home_card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    card_in(ui, t, width, Margin { left: 24, right: 24, top: 14, bottom: 24 }, |ui| strip_in(ui, t, title, vec2(15.5, 41.0), 14.25, 0.86), body)
+}
+
+/// An Appearance card: its rows bring their own padding.
+pub fn row_card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    card_in(ui, t, width, Margin { left: 18, right: 18, top: 6, bottom: 2 }, |ui| strip_in(ui, t, title, vec2(18.5, 39.0), 12.0, 1.44), body)
+}
+
+fn card_in<R>(ui: &mut Ui, t: &Look, width: f32, margin: Margin, strip: impl FnOnce(&mut Ui), body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
     panel(ui, t, width, Margin::ZERO, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        strip(ui, t, title);
-        Frame::new().inner_margin(Margin { left: 22, right: 22, top: 14, bottom: 20 }).show(ui, |ui| {
-            ui.set_width(width - 44.0);
+        strip(ui);
+        Frame::new().inner_margin(margin).show(ui, |ui| {
+            ui.set_width(width - margin.sum().x);
             ui.spacing_mut().item_spacing.y = 8.0;
             body(ui)
         }).inner
@@ -449,12 +499,17 @@ pub fn card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl FnOnce
 
 /// A scrolling page with one centred column. `middle` also centres it vertically when it fits.
 pub fn page<R>(ui: &mut Ui, max_width: f32, middle: bool, body: impl FnOnce(&mut Ui, f32) -> R) -> R {
+    page_at(ui, max_width, middle, 14.0, body)
+}
+
+/// `page` with `edge` of space above and below the column.
+pub fn page_at<R>(ui: &mut Ui, max_width: f32, middle: bool, edge: f32, body: impl FnOnce(&mut Ui, f32) -> R) -> R {
     let id = ui.scope_id().with("height");
     let room = ui.available_height();
     ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
-        let width = (ui.available_width() - 28.0).min(max_width);
+        let width = (ui.available_width() - 18.0).min(max_width);
         let last = ui.data(|d| d.get_temp::<f32>(id));
-        let pad = if middle { ((room - last.unwrap_or(room)) / 2.0).max(12.0) } else { 14.0 };
+        let pad = if middle { ((room - last.unwrap_or(room)) / 2.0).max(edge) } else { edge };
         ui.add_space(pad);
         let inner = ui.vertical_centered(|ui| {
             ui.set_max_width(width);
@@ -466,7 +521,7 @@ pub fn page<R>(ui: &mut Ui, max_width: f32, middle: bool, body: impl FnOnce(&mut
             ui.data_mut(|d| d.insert_temp(id, height));
             ui.ctx().request_repaint();
         }
-        ui.add_space(14.0);
+        ui.add_space(edge);
         inner.inner
     }).inner
 }
@@ -483,19 +538,29 @@ pub fn spaced(ui: &Ui, pos: Pos2, text: &str, font: FontId, color: Color32, spac
 
 /// MEW's bevelled button; `main` is the pink one.
 pub fn button(ui: &mut Ui, t: &Look, text: &str, main: bool) -> Response {
-    let (fill, edge, color) =
-        if main { (t.accent, t.accent_dark, Color32::WHITE) } else { (t.button, t.button_edge, t.button_text) };
+    button_in(ui, t, text, main, 12.75, vec2(9.0, 4.5), None)
+}
+
+/// A button with its own font size, padding and, if wanted, width.
+pub fn button_in(ui: &mut Ui, t: &Look, text: &str, main: bool, font: f32, pad: Vec2, width: Option<f32>) -> Response {
+    let (fill, edge, color, glow) =
+        if main { (t.accent, t.accent_dark, Color32::WHITE, 1.06) } else { (t.button, t.button_edge, t.button_text, 1.04) };
     let on = ui.is_enabled();
-    let galley = ui.painter().layout_no_wrap(text.to_uppercase(), bold(11.5), color);
-    let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(22.0, 14.0), Sense::click());
+    let mut job = text::LayoutJob::default();
+    let format = TextFormat { font_id: FontId::proportional(font), color, extra_letter_spacing: font * 0.03, ..Default::default() };
+    job.append(&text.to_uppercase(), 0.0, format);
+    let galley = ui.painter().layout_job(job);
+    let size = vec2(width.unwrap_or(galley.size().x + pad.x * 2.0 + 4.0), font * 1.5 + pad.y * 2.0 + 4.0);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let down = response.is_pointer_button_down_on();
-    let face = rect.with_max_y(rect.max.y - 3.0).translate(vec2(0.0, if down { 2.0 } else { 0.0 })).shrink2(vec2(2.0, 0.0));
-    ui.painter().rect_filled(rect, 4, edge);
-    let fill = if response.hovered() { fill.lerp_to_gamma(Color32::WHITE, 0.08) } else { fill };
-    ui.painter().rect_filled(face.with_min_y(face.min.y + 2.0), 3, fill);
-    ui.painter().galley(face.center() - galley.size() / 2.0, galley, color);
+    let lit = |c: Color32| if response.hovered() { Color32::from_rgb((c.r() as f32 * glow) as u8, (c.g() as f32 * glow) as u8, (c.b() as f32 * glow) as u8) } else { c };
+    let rect = rect.translate(vec2(0.0, if down { 2.0 } else { 0.0 }));
+    let face = Rect::from_min_max(rect.min + vec2(2.0, 2.0), rect.max - vec2(2.0, if down { 2.0 } else { 5.0 }));
+    ui.painter().rect_filled(rect, 4, lit(edge));
+    ui.painter().rect_filled(face, 2, lit(fill));
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
     if response.has_focus() {
-        ui.painter().rect_stroke(rect, 4, Stroke::new(2.0, t.accent_light), StrokeKind::Outside);
+        ui.painter().rect_stroke(rect.expand(1.0), 5, Stroke::new(2.0, t.accent), StrokeKind::Outside);
     }
     response.widget_info(|| WidgetInfo::labeled(Role::Button, on, text));
     response.on_hover_cursor(CursorIcon::PointingHand)
@@ -503,14 +568,21 @@ pub fn button(ui: &mut Ui, t: &Look, text: &str, main: bool) -> Response {
 
 /// Joined choice buttons; returns the one clicked.
 pub fn choice<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[(T, &str)]) -> Option<T> {
+    choice_in(ui, t, now, options, 6.0, false)
+}
+
+/// `gap` lies between the buttons; `fill` shares the row's width equally.
+pub fn choice_in<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[(T, &str)], gap: f32, fill: bool) -> Option<T> {
     let mut picked = None;
     // A row's right-aligned side fills from the right, so the options go in backwards there.
     let backwards = ui.layout().prefer_right_to_left();
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 5.0;
+        ui.spacing_mut().item_spacing.x = gap;
+        let count = options.len() as f32;
+        let width = fill.then(|| (ui.available_width() - gap * (count - 1.0)) / count);
         for i in 0..options.len() {
             let (value, text) = &options[if backwards { options.len() - 1 - i } else { i }];
-            if button(ui, t, text, *value == now).clicked() && *value != now {
+            if button_in(ui, t, text, *value == now, 11.25, vec2(9.0, 4.8), width).clicked() && *value != now {
                 picked = Some(*value);
             }
         }
@@ -518,37 +590,57 @@ pub fn choice<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[(T,
     picked
 }
 
+/// A drop-down as wide as `width`.
+pub fn select(ui: &mut Ui, id: &str, width: f32, shown: &str, list: impl FnOnce(&mut Ui)) {
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = vec2(11.0, 6.0);
+        ui.style_mut().override_font_id = Some(FontId::proportional(12.0));
+        ComboBox::from_id_salt(id).width(width).selected_text(shown).truncate().show_ui(ui, |ui| {
+            ui.spacing_mut().button_padding = vec2(8.0, 3.0);
+            list(ui);
+        });
+    });
+}
+
 pub fn toggle(ui: &mut Ui, t: &Look, on: bool, name: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(40.0, 22.0), Sense::click());
     let k = ui.ctx().animate_bool(response.id, on);
-    let edge = if on || response.has_focus() { t.accent } else { t.strong };
-    let fill = t.track.lerp_to_gamma(t.surface.lerp_to_gamma(t.accent, 0.3), k);
+    let edge = if on || response.has_focus() { t.accent } else { t.focus };
+    let fill = t.track.lerp_to_gamma(t.surface.blend(t.glow2), k);
     ui.painter().rect(rect, 11, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
     let knob = pos2(egui::lerp(rect.left() + 11.0..=rect.right() - 11.0, k), rect.center().y);
-    ui.painter().circle_filled(knob, 8.0, t.muted.lerp_to_gamma(t.accent, k));
+    ui.painter().circle_filled(knob, 8.0, t.dim.lerp_to_gamma(t.accent, k));
     response.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, name));
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
 
 pub fn text_box(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
-    ui.add(TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(9.0, 7.0)))
+    ui.add(TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(11.0, 7.0)).font(FontId::proportional(12.0)))
 }
 
 pub fn bar(ui: &mut Ui, t: &Look, percent: f32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 12.0), Sense::hover());
-    ui.painter().rect(rect, 4, t.hover3, Stroke::new(2.0, t.track), StrokeKind::Inside);
+    bar_in(ui, t, percent, 8.0);
+}
+
+pub fn bar_in(ui: &mut Ui, t: &Look, percent: f32, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let percent = ui.ctx().animate_value_with_time(ui.scope_id().with("bar"), percent, 0.3);
+    ui.painter().rect(rect, 4, t.button, Stroke::new(2.0, t.edge), StrokeKind::Inside);
     let inner = rect.shrink(2.0);
     ui.painter().rect_filled(inner.with_max_x(inner.left() + inner.width() * (percent / 100.0).clamp(0.0, 1.0)), 2, t.accent);
 }
 
 /// A spinner while working, then a green or red dot.
 pub fn status_dot(ui: &mut Ui, t: &Look, size: f32, done: Option<bool>) {
-    match done {
-        None => _ = ui.add(Spinner::new().size(size).color(t.accent)),
-        Some(ok) => {
-            let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-            ui.painter().circle_stroke(rect.center(), size / 2.0 - 1.5, Stroke::new(3.0, if ok { GREEN } else { RED }));
-        }
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+    let (pen, radius) = (size * 0.15, size * 0.425);
+    let color = match done { None => t.strong, Some(true) => GREEN, Some(false) => RED };
+    ui.painter().circle_stroke(rect.center(), radius, Stroke::new(pen, color));
+    if done.is_none() {
+        let turn = (ui.input(|i| i.time) / 0.8).fract() as f32 - 0.375;
+        let arc = (0..=10).map(|i| rect.center() + radius * Vec2::angled(std::f32::consts::TAU * (turn + i as f32 / 40.0))).collect();
+        ui.painter().add(Shape::line(arc, Stroke::new(pen, t.accent)));
+        ui.ctx().request_repaint();
     }
 }
 
