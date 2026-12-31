@@ -2,7 +2,7 @@
 use super::jsonui_parse::*;
 use serde_json::{Map, Value};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, HashMap, HashSet},
     ops::Range,
     rc::Rc,
@@ -41,12 +41,19 @@ struct Raw {
 #[derive(Default)]
 struct Scope {
     vars: HashMap<String, Value>,
+    /// Variables that only hold a `|default`, which a default further in replaces.
+    weak: HashSet<String>,
     parent: Option<Rc<Scope>>,
 }
 
 impl Scope {
     fn get(&self, name: &str) -> Option<&Value> {
         self.vars.get(name).or_else(|| self.parent.as_ref()?.get(name))
+    }
+
+    /// Whether the variable was really set, not just given a default.
+    fn fixed(&self, name: &str) -> bool {
+        if self.vars.contains_key(name) { !self.weak.contains(name) } else { self.parent.as_ref().is_some_and(|p| p.fixed(name)) }
     }
 }
 
@@ -56,7 +63,9 @@ pub struct Node {
     pub kind: String,
     pub props: Map<String, Value>,
     pub children: Vec<Node>,
-    pub visible: bool,
+    pub visible: Cell<bool>,
+    /// The part of its track a scroll bar's box covers.
+    pub thumb: Cell<f64>,
     /// Position among the items made from one template.
     pub item: Option<usize>,
 }
@@ -173,7 +182,7 @@ impl Catalog {
         let (space, name) = reference.split_once('.').unwrap_or(("", reference));
         let Some(raw) = build.raw(reference) else { return (None, vec![format!("{reference} not found")]) };
         let place = Place { path: format!("{space}."), space: space.into(), depth: 0 };
-        let mut root = build.control(name, raw.base.clone(), &raw.props, &place, &Rc::new(Scope { vars, parent: None }));
+        let mut root = build.control(name, raw.base.clone(), &raw.props, &place, &Rc::new(Scope { vars, ..Default::default() }));
         let mut notes = build.notes.into_inner();
         if let Some(root) = &mut root {
             bind(root, &mut notes);
@@ -310,24 +319,35 @@ impl Build<'_> {
         let mut defaults: HashMap<String, Value> = HashMap::new();
         for (key, value) in levels.iter().flat_map(|l| &l.1.props).filter(|p| p.0.starts_with('$')) {
             match key.strip_suffix("|default") {
-                Some(key) if outer.get(key).is_none() => _ = defaults.entry(key.into()).or_insert_with(|| value.clone()),
+                Some(key) if !outer.fixed(key) => _ = defaults.entry(key.into()).or_insert_with(|| value.clone()),
                 Some(_) => {}
                 None => _ = set.entry(key.clone()).or_insert_with(|| value.clone()),
             }
         }
+        let mut weak = HashSet::new();
         for (key, value) in defaults {
-            set.entry(key).or_insert(value);
+            if !set.contains_key(&key) {
+                weak.insert(key.clone());
+                set.insert(key, value);
+            }
         }
         let mut scope = self.scope(&set, outer);
         if levels.iter().any(|l| l.1.props.contains_key("variables")) {
             for (i, (_, level)) in levels.iter().enumerate().rev() {
                 let Some(list) = level.props.get("variables").map(|v| self.fill(v, &scope, None)) else { continue };
                 for entry in list.as_array().into_iter().flatten().filter_map(Value::as_object) {
-                    if entry.get("requires").is_some_and(|r| !truthy(r)) {
+                    // The original module lets an entry through when its condition names an unknown variable.
+                    if entry.get("requires").is_some_and(|r| !truthy(r) && r.as_str().is_none_or(|s| !s.contains('$'))) {
                         continue;
                     }
                     for (key, value) in entry.iter().filter(|e| e.0.starts_with('$')) {
-                        if !levels[..i].iter().any(|l| l.1.props.contains_key(key)) {
+                        if let Some(key) = key.strip_suffix("|default") {
+                            if !outer.fixed(key) && !set.contains_key(key) {
+                                weak.insert(key.into());
+                                set.insert(key.into(), value.clone());
+                            }
+                        } else if !levels[..i].iter().any(|l| l.1.props.contains_key(key)) {
+                            weak.remove(key);
                             set.insert(key.clone(), value.clone());
                         }
                     }
@@ -336,6 +356,7 @@ impl Build<'_> {
             }
         }
 
+        scope.weak = weak;
         let scope = Rc::new(scope);
         let mut props: Map<String, Value> = Map::new();
         let mut controls_space = &levels[0].0;
@@ -371,7 +392,7 @@ impl Build<'_> {
         if kind == "grid" {
             children.extend(self.items(&props, &below, &scope));
         }
-        Some(Node { name: name.into(), base: shown_base, kind, props, children, visible: true, item: None })
+        Some(Node { name: name.into(), base: shown_base, kind, props, children, visible: Cell::new(true), thumb: Cell::new(1.0), item: None })
     }
 
     /// The cells a grid makes from its template.
@@ -396,7 +417,7 @@ impl Build<'_> {
 
     /// Resolves variables that read each other, whatever order they were written in.
     fn scope(&self, set: &HashMap<String, Value>, outer: &Rc<Scope>) -> Scope {
-        let mut scope = Scope { vars: HashMap::new(), parent: Some(outer.clone()) };
+        let mut scope = Scope { parent: Some(outer.clone()), ..Default::default() };
         let mut open = vec![];
         for key in set.keys() {
             self.variable(key, set, &mut scope, &mut open);
@@ -490,7 +511,31 @@ fn collect(node: &Node, bags: &mut Bags) {
     if let Some(Value::Object(bag)) = node.props.get("property_bag") {
         bags.entry(node.name.clone()).or_default().extend(bag.clone());
     }
+    if node.kind == "toggle" {
+        bags.entry(node.name.clone()).or_default().entry("#toggle_state").or_insert(checked(node).into());
+    }
     node.children.iter().for_each(|c| collect(c, bags));
+}
+
+/// Without a game a toggle rests on "checked", except in a radio group that starts on another choice.
+fn checked(node: &Node) -> bool {
+    let radio = node.props.get("radio_toggle_group").is_some_and(truthy);
+    let index = node.number("toggle_group_forced_index");
+    match node.number("toggle_group_default_selected") {
+        Some(first) if radio && index != Some(-1.0) => index == Some(first),
+        _ => true,
+    }
+}
+
+/// What a binding to the game's data makes of `#visible`. Unknown data counts as empty text in an expression.
+fn bound_visible(node: &Node) -> Option<bool> {
+    let bindings = node.props.get("bindings")?.as_array()?;
+    let b = bindings.iter().find(|b| {
+        let target = b["binding_name_override"].as_str().or(b["binding_name"].as_str());
+        target == Some("#visible") && b["binding_type"] != "none"
+    })?;
+    let name = b["binding_name"].as_str()?;
+    Some(!name.starts_with('(') || evaluate(name, &|_| Some("".into())).is_none_or(|v| truthy(&v)))
 }
 
 fn spread(node: &mut Node, bags: &mut Bags) {
@@ -522,6 +567,8 @@ fn settle(node: &mut Node, notes: &mut Vec<String>) {
             _ => {}
         }
     }
+    // A grid's cells all say the same, so only the first speaks.
+    let mut unheard = vec![];
     let bag = node.props.get("property_bag").and_then(Value::as_object).cloned().unwrap_or_default();
     for (key, value) in &mut node.props {
         if key == "bindings" || key == "property_bag" {
@@ -531,6 +578,7 @@ fn settle(node: &mut Node, notes: &mut Vec<String>) {
             *value = bag.get(name).cloned().unwrap_or(Value::Null);
         }
     }
+    let bag_visible = bag.get("#visible").map(truthy);
     for (key, value) in bag {
         if let Some(name) = key.strip_prefix('#') {
             if matches!(name, "visible" | "text" | "texture" | "size" | "offset" | "color" | "alpha" | "uv" | "uv_size" | "clip_ratio" | "layer") {
@@ -538,25 +586,33 @@ fn settle(node: &mut Node, notes: &mut Vec<String>) {
             }
         }
     }
-    node.visible = node.props.get("visible").is_none_or(|v| v.is_null() || truthy(v));
-    node.children.iter_mut().for_each(|c| settle(c, notes));
+    let bound = bag_visible.or_else(|| bound_visible(node));
+    node.visible.set(bound.unwrap_or_else(|| node.props.get("visible").is_none_or(|v| v.is_null() || truthy(v))));
+    if bound.is_none() && !node.visible.get() {
+        node.children.clear();
+    }
+    node.children.iter_mut().for_each(|c| settle(c, if c.item.unwrap_or(0) > 0 { &mut unheard } else { notes }));
     show_state(node);
 }
 
-/// Buttons and toggles draw one of their children per state; the preview shows them at rest.
+/// Buttons, text boxes and toggles draw one of their children per state; the preview shows them at rest.
 fn show_state(node: &mut Node) {
-    let (shown, states): (&str, &[&str]) = match node.kind.as_str() {
-        "button" => ("default_control", &["hover_control", "pressed_control", "locked_control"]),
-        "toggle" => ("unchecked_control", &[
-            "checked_control", "unchecked_hover_control", "checked_hover_control", "unchecked_locked_control",
-            "unchecked_locked_hover_control", "checked_locked_control", "checked_locked_hover_control",
-        ]),
+    let shown = match node.kind.as_str() {
+        "button" | "edit_box" => "default_control",
+        "toggle" if checked(node) => "checked_control",
+        "toggle" => "unchecked_control",
         _ => return,
     };
-    let shown = node.text(shown).map(str::to_owned);
-    let hidden: Vec<String> = states.iter().filter_map(|s| node.text(s)).filter(|s| Some(*s) != shown.as_deref()).map(str::to_owned).collect();
-    for child in node.children.iter_mut().filter(|c| hidden.contains(&c.name)) {
-        child.visible = false;
+    let shown = node.text(shown).unwrap_or_default();
+    const STATES: &[&str] = &[
+        "default_control", "hover_control", "pressed_control", "locked_control",
+        "checked_control", "unchecked_control", "checked_hover_control", "unchecked_hover_control",
+        "checked_locked_control", "unchecked_locked_control", "checked_locked_hover_control", "unchecked_locked_hover_control",
+    ];
+    for child in node.children.iter().filter(|c| c.name != shown) {
+        if STATES.iter().any(|s| node.text(s) == Some(&child.name)) {
+            child.visible.set(false);
+        }
     }
 }
 
@@ -605,11 +661,12 @@ pub mod tests {
     #[test]
     fn bindings_use_the_property_bag() {
         let (root, _) = catalog(r##"{ "namespace": "t", "main": { "controls": [
+            { "game": { "visible": false, "bindings": [ { "binding_name": "#on", "binding_name_override": "#visible" } ] } },
             { "src": { "property_bag": { "#on": false } } },
             { "gone": { "bindings": [ { "source_control_name": "src", "source_property_name": "#on", "target_property_name": "#visible" } ] } },
             { "kept": { "bindings": [ { "source_control_name": "src", "source_property_name": "(not #on)", "target_property_name": "#visible" } ] } },
             { "unknown": { "bindings": [ { "source_property_name": "(not #data)", "target_property_name": "#visible" } ] } }
         ] } }"##, None).build("t.main", &Map::new());
-        assert_eq!(root.unwrap().children.iter().map(|c| c.visible).collect::<Vec<_>>(), [true, false, true, true]);
+        assert_eq!(root.unwrap().children.iter().map(|c| c.visible.get()).collect::<Vec<_>>(), [true, true, false, true, true]);
     }
 }

@@ -94,7 +94,7 @@ fn length(node: &Node, spec: &Value, axis: usize, parent: Known, own: Known, aro
             "%x" => n / 100.0 * own[0]?,
             "%y" => n / 100.0 * own[1]?,
             "%sm" => {
-                let others = around.siblings.iter().enumerate().filter(|(i, s)| *i != around.me && s.visible && !depends(s, axis, "%sm"));
+                let others = around.siblings.iter().enumerate().filter(|(i, s)| *i != around.me && s.visible.get() && !depends(s, axis, "%sm"));
                 n / 100.0 * others.filter_map(|(_, s)| size(s, parent, &ALONE)[axis]).fold(0.0, f64::max)
             }
             "default" => natural(node, axis, parent, own)?,
@@ -122,6 +122,10 @@ fn natural(node: &Node, axis: usize, parent: Known, own: Known) -> Option<f64> {
         }
         "stack_panel" if (axis == 1) == vertical(node) => Some(content(node, axis, own, false)),
         "grid" => Some(content(node, axis, own, false)),
+        "scrollbar_box" if axis == 1 => {
+            let share = node.thumb.get();
+            Some(if share < 1.0 { (parent[axis]? * share).ceil() } else { parent[axis]? })
+        },
         _ => parent[axis],
     }
 }
@@ -138,7 +142,7 @@ fn content(node: &Node, axis: usize, own: Known, largest: bool) -> f64 {
         };
         return cell * count;
     }
-    let sizes = node.children.iter().enumerate().filter(|(_, c)| c.visible).map(|(me, c)| {
+    let sizes = node.children.iter().enumerate().filter(|(_, c)| c.visible.get()).map(|(me, c)| {
         size(c, own, &Around { siblings: &node.children, me, fill: [None, None] })[axis].unwrap_or(0.0)
     });
     if largest { sizes.fold(0.0, f64::max) } else { sizes.sum() }
@@ -174,6 +178,42 @@ fn offset(node: &Node, room: [f64; 2], own: [f64; 2]) -> [f64; 2] {
 }
 
 pub fn place(root: &Node, room: [f64; 2]) -> Vec<Placed<'_>> {
+    loop {
+        let placed = pass(root, room);
+        // A hidden scroll bar gives its room back, so everything is placed again.
+        if !scroll(&placed) {
+            return placed;
+        }
+    }
+}
+
+/// Hides the bars of scroll views whose content fits and sizes the others. True when something changed.
+fn scroll(placed: &[Placed]) -> bool {
+    let mut views: Vec<Option<usize>> = vec![];
+    for (i, p) in placed.iter().enumerate() {
+        let above = p.parent.and_then(|p| views[p]);
+        views.push(if p.node.kind == "scroll_view" { Some(i) } else { above });
+    }
+    let mut changed = false;
+    for (i, view) in placed.iter().enumerate().filter(|(_, p)| p.node.kind == "scroll_view") {
+        let inside = |want: &dyn Fn(&Node) -> bool| placed[i + 1..].iter().zip(&views[i + 1..]).find(|(p, v)| **v == Some(i) && want(p.node)).map(|f| f.0);
+        let named = |key: &str| view.node.text(key).and_then(|name| inside(&|n| n.name == name));
+        let (Some(content), Some(port), Some(bar)) = (named("scroll_content"), named("scroll_view_port"), named("scroll_box_and_track_panel")) else { continue };
+        if !bar.node.visible.get() {
+            continue;
+        }
+        let share = port.rect[3] / content.rect[3].max(0.001);
+        if share >= 1.0 {
+            bar.node.visible.set(false);
+            changed = true;
+        } else if let Some(thumb) = inside(&|n| n.kind == "scrollbar_box") {
+            changed |= (thumb.node.thumb.replace(share) - share).abs() > 0.0001;
+        }
+    }
+    changed
+}
+
+fn pass(root: &Node, room: [f64; 2]) -> Vec<Placed<'_>> {
     let mut out = vec![];
     let top = Placed { node: root, rect: [0.0, 0.0, room[0], room[1]], parent: None, layer: root.number("layer").unwrap_or(0.0) as i64, alpha: 1.0, clip: None };
     push(top, &mut out);
@@ -199,7 +239,7 @@ fn push<'a>(placed: Placed<'a>, out: &mut Vec<Placed<'a>>) {
     let around = |me, fill| Around { siblings: &node.children, me, fill };
     let mut fill: Known = [Some(0.0), Some(0.0)];
     if stack {
-        let shown = || node.children.iter().enumerate().filter(|(_, c)| c.visible);
+        let shown = || node.children.iter().enumerate().filter(|(_, c)| c.visible.get());
         let fills = shown().filter(|(_, c)| depends(c, main, "fill")).count();
         let taken: f64 = shown().filter_map(|(i, c)| size(c, room, &around(i, [None, None]))[main]).sum();
         fill[main] = Some(((room[main].unwrap() - taken) / fills.max(1) as f64).max(0.0));
@@ -214,11 +254,13 @@ fn push<'a>(placed: Placed<'a>, out: &mut Vec<Placed<'a>>) {
         if stack {
             at = [0.0, 0.0];
             at[main] = along;
-            if child.visible {
+            if child.visible.get() {
                 along += own[main];
             }
         } else if node.kind == "grid" {
             at = cell(node, child, [w, h], own);
+        } else if child.kind == "scrollbar_box" {
+            at[1] = 0.0;
         }
         let rect = [x + at[0], y + at[1], own[0], own[1]];
         let layer = layer + child.number("layer").unwrap_or(0.0) as i64;
