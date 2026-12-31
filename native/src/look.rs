@@ -389,7 +389,17 @@ fn set_fonts(ctx: &Context, a: &Appearance) {
 
 /// Only plain TrueType and OpenType files can be drawn; a bad file would crash the text renderer.
 pub fn is_font(data: &[u8]) -> bool {
-    matches!(data.get(..4), Some([0, 1, 0, 0] | b"OTTO" | b"true"))
+    if !matches!(data.get(..4), Some([0, 1, 0, 0] | b"OTTO" | b"true")) {
+        return false;
+    }
+    let mut fonts = FontDefinitions::empty();
+    fonts.font_data.insert("test".into(), FontData::from_owned(data.to_vec()).into());
+    fonts.families.insert(FontFamily::Proportional, vec!["test".into()]);
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        epaint::text::Fonts::new(Default::default(), fonts)
+            .with_pixels_per_point(1.0)
+            .layout_no_wrap("Aa".into(), FontId::proportional(12.0), Color32::WHITE);
+    })).is_ok()
 }
 
 pub fn bold(size: f32) -> FontId {
@@ -554,6 +564,15 @@ mod tests {
         assert!(a == b);
         a.merge(&json!({ "hue": 900, "blur": -1, "side": "up", "glass": "yes" }));
         assert!(a == b);
+    }
+
+    #[test]
+    fn a_broken_font_is_refused() {
+        let mut data = vec![7; 4096];
+        data[..4].copy_from_slice(&[0, 1, 0, 0]);
+        assert!(!is_font(&data) && !is_font(&data[..4]) && !is_font(b"wOFF"));
+        let real = std::fs::read("C:/Windows/Fonts/segoeui.ttf").unwrap();
+        assert!(is_font(&real) && !is_font(&real[..200]));
     }
 
     #[test]
