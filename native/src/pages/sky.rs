@@ -151,7 +151,7 @@ impl Page {
             }
             let text = match count {
                 0 => "Merge into Pack".into(),
-                n => format!("Merge into {n} pack{} {}", if n > 1 { "s" } else { "" }, icon::CHECK),
+                n => format!("Merge into {n} pack{} {}", if n > 1 { "s" } else { "" }, icon::CHECK_FAT),
             };
             if button(ui, &t, &text, true).clicked() {
                 self.drawer = Some(Drawer::open(cx, self.targets.clone()));
@@ -320,9 +320,9 @@ impl Drawer {
         let mut answer = None;
         let line = |ui: &Ui, y: f32| _ = ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, t.track));
         ui.spacing_mut().item_spacing = vec2(7.5, 0.0);
-        let head = Frame::new().inner_margin(Margin::symmetric(19, 14)).show(ui, |ui| {
-            Sides::new().show(ui, |ui| heading(ui, "Merge into Pack", 15.0, t.text), |ui| {
-                let x = ui.add(Button::new(RichText::new(icon::X).size(15.0).color(t.muted)).frame(false));
+        let head = Frame::new().inner_margin(Margin::symmetric(19, 9)).show(ui, |ui| {
+            Sides::new().height(30.0).show(ui, |ui| heading(ui, "Merge into Pack", 15.0, t.text), |ui| {
+                let x = ui.add(Button::new(RichText::new("×").size(21.0).color(t.muted)).frame(false));
                 x.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));
                 if x.clicked() {
                     answer = Some(false);
@@ -559,7 +559,7 @@ fn pack_card(ui: &mut Ui, t: &Look, kind: &str, name: &str, about: &str, icon: O
             }
             if on {
                 p.rect_filled(rect, 6, Color32::from_black_alpha(128));
-                p.text(rect.center(), Align2::CENTER_CENTER, icon::CHECK, FontId::proportional(18.0), t.accent);
+                p.text(rect.center(), Align2::CENTER_CENTER, icon::CHECK_FAT, FontId::proportional(18.0), t.accent);
             }
             ui.vertical(|ui| {
                 coded_lines(ui, t, name, 12.0, t.text);
@@ -604,7 +604,7 @@ fn search(ui: &mut Ui, t: &Look, query: &mut String) {
     let edit = text_box(ui, query, "Search packs...");
     if !query.is_empty() {
         let rect = Rect::from_center_size(edit.rect.right_center() - vec2(14.0, 0.0), Vec2::splat(18.0));
-        let clear = ui.place(rect, Button::new(RichText::new(icon::X).size(11.0).color(t.muted)).frame(false));
+        let clear = ui.place(rect, Button::new(RichText::new("×").size(15.0).color(t.muted)).frame(false));
         clear.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Clear search"));
         if clear.on_hover_text("Clear search").clicked() {
             query.clear();
