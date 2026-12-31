@@ -332,7 +332,7 @@ impl Painter {
     pub fn look(&mut self, ctx: &Context, dark: bool, a: &Appearance) -> Look {
         if self.fonts.as_ref().is_none_or(|f| f.0 != a.font || f.1 != a.font_data) {
             self.fonts = Some((a.font.clone(), a.font_data.clone()));
-            set_fonts(ctx, a);
+            ctx.set_fonts(fonts(a));
         }
         if self.source_uri != a.backdrop {
             self.source_uri = a.backdrop.clone();
@@ -381,7 +381,7 @@ impl Painter {
     }
 }
 
-fn set_fonts(ctx: &Context, a: &Appearance) {
+fn fonts(a: &Appearance) -> FontDefinitions {
     let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
     let mut fonts = FontDefinitions::empty();
     let (mut body, mut strong) = (vec![], vec![]);
@@ -422,7 +422,7 @@ fn set_fonts(ctx: &Context, a: &Appearance) {
     fonts.families.insert(FontFamily::Monospace, mono);
     fonts.families.insert(FontFamily::Proportional, body);
     fonts.families.insert(FontFamily::Name("bold".into()), strong);
-    ctx.set_fonts(fonts);
+    fonts
 }
 
 /// Only plain TrueType and OpenType files can be drawn; a bad file would crash the text renderer.
@@ -673,6 +673,18 @@ mod tests {
         assert!(a == b);
         a.merge(&json!({ "hue": 900, "blur": -1, "side": "up", "glass": "yes" }));
         assert!(a == b);
+    }
+
+    #[test]
+    fn every_character_in_the_source_can_be_drawn() {
+        let mut fonts = epaint::text::Fonts::new(Default::default(), fonts(&Appearance::default()));
+        for dir in ["src", "src/pages"] {
+            for file in std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.path().is_file()) {
+                let code = std::fs::read_to_string(file.path()).unwrap();
+                let missing: String = code.chars().filter(|c| !c.is_control() && !fonts.has_glyph(&FontId::proportional(12.0), *c)).collect();
+                assert!(missing.is_empty(), "{:?}: {missing}", file.path());
+            }
+        }
     }
 
     #[test]
