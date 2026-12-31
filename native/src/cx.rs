@@ -412,11 +412,11 @@ pub fn file_name(path: &std::path::Path) -> String {
 pub fn link_box(ui: &mut Ui, link: &mut String, hint: &str) -> Option<String> {
     let (fill, idle, active) = (ui.visuals().extreme_bg_color, ui.visuals().widgets.inactive.bg_stroke, ui.visuals().selection.stroke);
     let back = ui.painter().add(Shape::Noop);
-    let row = Frame::new().inner_margin(Margin::symmetric(13, 11)).show(ui, |ui| {
+    let row = Frame::new().inner_margin(Margin::symmetric(13, 2)).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new("🔗").size(12.0).weak());
             let edit = TextEdit::singleline(link).hint_text(hint).font(FontId::proportional(13.0)).frame(Frame::NONE);
-            ui.add(edit.desired_width(f32::INFINITY))
+            ui.add(edit.desired_width(f32::INFINITY).margin(vec2(0.0, 9.0)))
         }).inner
     });
     let edit = row.inner;
