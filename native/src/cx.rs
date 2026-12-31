@@ -18,6 +18,8 @@ pub struct Popup {
     kind: Kind,
     /// Set for a question: this label confirms it, and the page finds the token in `Cx::confirmed`.
     ask: Option<(String, String)>,
+    /// Set for a note that needs no answer: when it closes by itself.
+    until: Option<f64>,
 }
 
 pub struct Cx {
@@ -54,7 +56,7 @@ impl Cx {
     }
 
     pub fn popup(&mut self, kind: Kind, title: &str, text: impl Into<String>) {
-        self.popups.push(Popup { title: title.into(), text: text.into(), kind, ask: None });
+        self.popups.push(Popup { title: title.into(), text: text.into(), kind, ask: None, until: None });
     }
 
     pub fn error(&mut self, text: impl Into<String>) {
@@ -63,7 +65,13 @@ impl Cx {
 
     pub fn ask(&mut self, title: &str, text: &str, button: &str, token: impl Into<String>) {
         let ask = Some((button.into(), token.into()));
-        self.popups.push(Popup { title: title.into(), text: text.into(), kind: Kind::Warning, ask });
+        self.popups.push(Popup { title: title.into(), text: text.into(), kind: Kind::Warning, ask, until: None });
+    }
+
+    /// A success note without a button, gone after a moment.
+    pub fn note(&mut self, title: &str, text: &str) {
+        let until = Some(self.ctx.input(|i| i.time) + 1.5);
+        self.popups.push(Popup { title: title.into(), text: text.into(), kind: Kind::Success, ask: None, until });
     }
 
     pub fn save(&mut self, changes: &[(&str, Value)]) {
@@ -159,30 +167,37 @@ impl Cx {
         self.confirmed = None;
         let Some(p) = self.popups.last() else { return };
         let t = self.look;
-        let (glyph, color) = match p.kind {
-            Kind::Success => (icon::CHECK_CIRCLE, GREEN),
-            Kind::Error => (icon::X_CIRCLE, RED),
-            Kind::Warning => (icon::WARNING_CIRCLE, AMBER),
-        };
-        let mut close = false;
-        let frame = Frame::new().fill(t.surface).stroke(Stroke::new(2.0, t.ring)).corner_radius(8).inner_margin(22);
-        let modal = Modal::new(Id::unique("popup")).frame(frame).show(&self.ctx, |ui| {
-            ui.set_width(360.0);
+        let mut close = p.until.is_some_and(|at| {
+            let left = at - self.ctx.input(|i| i.time);
+            self.ctx.request_repaint_after_secs(left.max(0.0) as f32);
+            left <= 0.0
+        });
+        let frame = Frame::new().fill(if t.dark { t.input } else { t.surface }).stroke(Stroke::new(2.0, t.ring)).corner_radius(8)
+            .inner_margin(Margin { left: 23, right: 23, top: 37, bottom: 19 });
+        let modal = Modal::new(Id::unique("popup")).frame(frame).backdrop_color(Color32::from_black_alpha(102)).show(&self.ctx, |ui| {
+            ui.set_width(430.0);
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(glyph).size(52.0).color(color));
-                heading(ui, &p.title, 20.0, t.text);
-                ui.add_space(4.0);
-                ScrollArea::vertical().max_height(260.0).show(ui, |ui| label(ui, &p.text, 13.5, t.text2));
-                ui.add_space(12.0);
+                ui.spacing_mut().item_spacing.y = 0.0;
+                popup_icon(ui, p.kind);
+                ui.add_space(22.0);
+                heading(ui, &p.title, 16.5, t.accent);
+                ui.add_space(14.0);
+                ScrollArea::vertical().max_height(260.0).show(ui, |ui| para(ui, &p.text, 14.25, t.text2, 1.5));
+                ui.add_space(if p.until.is_some() { 4.0 } else { 14.0 });
             });
+            if p.until.is_some() {
+                return;
+            }
             let ok = p.ask.as_ref().map_or("OK", |a| &a.0);
             // Buttons are measured first so the pair can be centred.
             let width = ui.data(|d| d.get_temp::<f32>(Id::unique("popup-buttons"))).unwrap_or(60.0);
+            let pad = vec2(21.0, 6.75);
             let row = ui.horizontal(|ui| {
-                ui.add_space((ui.available_width() - width) / 2.0);
+                ui.spacing_mut().item_spacing.x = 20.0;
+                ui.add_space((ui.available_width() - width) / 2.0 - 20.0);
                 let start = ui.cursor().left();
-                let confirm = button(ui, &t, ok, true).clicked();
-                let cancel = p.ask.is_some().then(|| button(ui, &t, "Cancel", false));
+                let confirm = button_in(ui, &t, ok, true, 12.75, pad, None).clicked();
+                let cancel = p.ask.is_some().then(|| button_in(ui, &t, "Cancel", false, 12.75, pad, None));
                 let enter = ui.input(|i| i.key_pressed(Key::Enter)) && !cancel.as_ref().is_some_and(|c| c.has_focus());
                 if confirm || enter {
                     self.confirmed = p.ask.as_ref().map(|a| a.1.clone());
@@ -198,6 +213,30 @@ impl Cx {
         if close || modal.should_close() {
             self.popups.pop();
             self.ctx.request_repaint();
+        }
+    }
+}
+
+/// The dialog's round mark, drawn as SweetAlert draws it.
+fn popup_icon(ui: &mut Ui, kind: Kind) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(75.0), Sense::hover());
+    let (p, c) = (ui.painter(), rect.center());
+    let (ring, color) = match kind {
+        Kind::Success => (Color32::from_rgba_unmultiplied(0xa5, 0xdc, 0x86, 77), Color32::from_rgb(0xa5, 0xdc, 0x86)),
+        Kind::Error => (Color32::from_rgb(0xf2, 0x74, 0x74), Color32::from_rgb(0xf2, 0x74, 0x74)),
+        Kind::Warning => (Color32::from_rgb(0xfa, 0xce, 0xa8), Color32::from_rgb(0xf8, 0xbb, 0x86)),
+    };
+    p.circle_stroke(c, 35.5, Stroke::new(4.0, ring));
+    let pen = Stroke::new(4.7, color);
+    match kind {
+        Kind::Success => _ = p.line(vec![c + vec2(-22.0, 2.0), c + vec2(-8.0, 16.0), c + vec2(22.0, -14.0)], pen),
+        Kind::Error => {
+            p.line_segment([c - vec2(15.5, 15.5), c + vec2(15.5, 15.5)], pen);
+            p.line_segment([c + vec2(-15.5, 15.5), c + vec2(15.5, -15.5)], pen);
+        }
+        Kind::Warning => {
+            p.line_segment([c - vec2(0.0, 20.0), c + vec2(0.0, 6.0)], pen);
+            p.circle_filled(c + vec2(0.0, 17.0), 3.2, color);
         }
     }
 }
