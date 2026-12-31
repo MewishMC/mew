@@ -1,0 +1,332 @@
+//! What every page shares: settings, the look, the helper, popups and the one running job.
+use crate::{backend::*, look::*, settings::Settings};
+use eframe::egui::{self, *};
+use egui_phosphor::fill as icon;
+use serde_json::{Value, json};
+use std::path::PathBuf;
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    Success,
+    Error,
+    Warning,
+}
+
+pub struct Popup {
+    title: String,
+    text: String,
+    kind: Kind,
+    /// Set for a question: this label confirms it, and the page finds the token in `Cx::confirmed`.
+    ask: Option<(String, String)>,
+}
+
+pub struct Cx {
+    pub ctx: Context,
+    pub settings: Settings,
+    pub appearance: Appearance,
+    pub look: Look,
+    pub helper: Backend,
+    pub job: Progress,
+    pub page: &'static str,
+    /// True for the first frame after switching pages.
+    pub entered: bool,
+    pub go: Option<&'static str>,
+    pub events: Vec<(String, Value)>,
+    pub confirmed: Option<String>,
+    popups: Vec<Popup>,
+}
+
+impl Cx {
+    pub fn new(ctx: &Context, settings: Settings, appearance: Appearance, look: Look, helper: Backend, page: &'static str) -> Self {
+        Self {
+            ctx: ctx.clone(), settings, appearance, look, helper, job: Progress::default(), page, entered: true,
+            go: None, events: vec![], confirmed: None, popups: vec![],
+        }
+    }
+
+    pub fn call(&self, method: &str, args: Value) -> Option<Reply> {
+        Some(self.helper.call(method, args))
+    }
+
+    pub fn popup(&mut self, kind: Kind, title: &str, text: impl Into<String>) {
+        self.popups.push(Popup { title: title.into(), text: text.into(), kind, ask: None });
+    }
+
+    pub fn error(&mut self, text: impl Into<String>) {
+        self.popup(Kind::Error, "Error", text);
+    }
+
+    pub fn ask(&mut self, title: &str, text: &str, button: &str, token: impl Into<String>) {
+        let ask = Some((button.into(), token.into()));
+        self.popups.push(Popup { title: title.into(), text: text.into(), kind: Kind::Warning, ask });
+    }
+
+    pub fn save(&mut self, changes: &[(&str, Value)]) {
+        match self.settings.set(changes) {
+            // The helper keeps its own copy, so it has to read the file again.
+            Ok(()) => drop(self.helper.call("GetSettings", json!([]))),
+            Err(e) => self.error(format!("Your settings could not be saved: {e}")),
+        }
+    }
+
+    pub fn save_appearance(&mut self) {
+        if let Err(e) = self.appearance.save() {
+            self.error(format!("Your appearance settings could not be saved: {e}"));
+        }
+    }
+
+    pub fn discord(&self, details: &str, state: &str) {
+        drop(self.helper.call("SetDiscordActivity", json!([details, state])));
+    }
+
+    /// Collects events and finishes the job. Runs once per frame, before the page.
+    pub fn tick(&mut self) {
+        self.events.clear();
+        while let Some(e) = self.helper.event() {
+            self.events.push(e);
+        }
+        while let Some((name, data)) = self.job.backend.as_ref().and_then(Backend::event) {
+            if name == "progress" {
+                self.job.update(&data);
+            } else {
+                self.events.push((name, data));
+            }
+        }
+        let now = self.ctx.input(|i| i.time);
+        self.job.finished = None;
+        if let Some(outcome) = ready(&mut self.job.reply) {
+            self.job.backend = None;
+            self.job.done = true;
+            self.job.hide_at = Some(now + 4.0);
+            let multi = self.job.source == crate::MULTI;
+            match &outcome {
+                Ok(_) => {
+                    if self.job.icon != "warning" {
+                        self.job.percent = 100.0;
+                        self.job.completed = self.job.total;
+                        self.job.icon = "success".into();
+                    }
+                    if multi {
+                        let warned = self.job.icon == "warning";
+                        let (kind, title) = if warned { (Kind::Warning, "Cancelled") } else { (Kind::Success, "All Done!") };
+                        self.popup(kind, title, self.job.message.clone());
+                    }
+                }
+                Err(e) if self.job.cancelled || e == "cancelled" => self.job.clear(),
+                Err(e) => {
+                    self.job.clear();
+                    self.error(e.clone());
+                }
+            }
+            self.job.finished = Some(outcome);
+        } else if let Some(at) = self.job.hide_at {
+            if now >= at {
+                self.job.clear();
+            } else {
+                self.ctx.request_repaint_after_secs((at - now) as f32);
+            }
+        }
+    }
+
+    pub fn show_popups(&mut self) {
+        self.confirmed = None;
+        let Some(p) = self.popups.last() else { return };
+        let t = self.look;
+        let (glyph, color) = match p.kind {
+            Kind::Success => (icon::CHECK_CIRCLE, GREEN),
+            Kind::Error => (icon::X_CIRCLE, RED),
+            Kind::Warning => (icon::WARNING_CIRCLE, AMBER),
+        };
+        let mut close = false;
+        let frame = Frame::new().fill(t.surface).stroke(Stroke::new(2.0, t.ring)).corner_radius(8).inner_margin(22);
+        let modal = Modal::new(Id::unique("popup")).frame(frame).show(&self.ctx, |ui| {
+            ui.set_width(360.0);
+            ui.vertical_centered(|ui| {
+                ui.label(RichText::new(glyph).size(52.0).color(color));
+                heading(ui, &p.title, 20.0, t.text);
+                ui.add_space(4.0);
+                ScrollArea::vertical().max_height(260.0).show(ui, |ui| label(ui, &p.text, 13.5, t.text2));
+                ui.add_space(12.0);
+            });
+            let ok = p.ask.as_ref().map_or("OK", |a| &a.0);
+            // Buttons are measured first so the pair can be centred.
+            let width = ui.data(|d| d.get_temp::<f32>(Id::unique("popup-buttons"))).unwrap_or(60.0);
+            let row = ui.horizontal(|ui| {
+                ui.add_space((ui.available_width() - width) / 2.0);
+                let start = ui.cursor().left();
+                if button(ui, &t, ok, true).clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                    self.confirmed = p.ask.as_ref().map(|a| a.1.clone());
+                    close = true;
+                }
+                if p.ask.is_some() && button(ui, &t, "Cancel", false).clicked() {
+                    close = true;
+                }
+                ui.min_rect().right() - start
+            });
+            ui.data_mut(|d| d.insert_temp(Id::unique("popup-buttons"), row.inner));
+        });
+        if close || modal.should_close() {
+            self.popups.pop();
+            self.ctx.request_repaint();
+        }
+    }
+}
+
+/// The one heavy task that can run at a time, in its own helper so its memory is freed afterwards.
+#[derive(Default)]
+pub struct Progress {
+    pub source: &'static str,
+    backend: Option<Backend>,
+    reply: Option<Reply>,
+    pub title: String,
+    pub message: String,
+    icon: String,
+    pub percent: f32,
+    pub total: u64,
+    pub completed: u64,
+    pub packs: Vec<(String, bool)>,
+    pub done: bool,
+    pub dismissed: bool,
+    cancelled: bool,
+    hide_at: Option<f64>,
+    /// The result, during the one frame it arrives in.
+    pub finished: Option<Outcome>,
+}
+
+impl Progress {
+    pub fn running(&self) -> bool {
+        self.reply.is_some()
+    }
+
+    pub fn active(&self) -> bool {
+        self.running() || self.hide_at.is_some()
+    }
+
+    pub fn failed(&self) -> bool {
+        matches!(self.icon.as_str(), "error" | "warning")
+    }
+
+    pub fn status(&self) -> String {
+        [self.title.as_str(), self.message.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(": ")
+    }
+
+    fn clear(&mut self) {
+        *self = Self::default();
+    }
+
+    fn update(&mut self, data: &Value) {
+        let text = |k: &str| data[k].as_str().unwrap_or_default().to_owned();
+        (self.title, self.message, self.icon) = (text("title"), text("message"), text("icon"));
+        let (total, completed) = (data["total"].as_u64().unwrap_or(0), data["completed"].as_u64().unwrap_or(0));
+        if completed > 0 {
+            self.completed = completed;
+        }
+        if total > 0 {
+            self.total = total;
+            self.percent = (completed as f32 / total as f32 * 100.0).round();
+        }
+        let file = text("fileName");
+        if matches!(self.icon.as_str(), "done" | "fail") && !file.is_empty() {
+            let ok = self.icon == "done";
+            match self.packs.iter_mut().find(|p| p.0 == file) {
+                Some(p) => p.1 = ok,
+                None => self.packs.push((file, ok)),
+            }
+        }
+    }
+}
+
+impl Cx {
+    pub fn start_job(&mut self, source: &'static str, status: &str, method: &str, args: Value) -> bool {
+        if self.job.running() {
+            self.error("another porting operation is in progress. Please wait for it to finish.");
+            return false;
+        }
+        match Backend::start("job", &self.ctx) {
+            Ok(backend) => {
+                let reply = Some(backend.call(method, args));
+                self.job = Progress { source, backend: Some(backend), reply, message: status.into(), ..Default::default() };
+                true
+            }
+            Err(e) => {
+                self.error(e);
+                false
+            }
+        }
+    }
+
+    pub fn cancel_job(&mut self) {
+        if self.job.source == crate::MULTI {
+            // Lets the pack being written finish, then stops.
+            self.job.cancelled = true;
+            if let Some(b) = &self.job.backend {
+                drop(b.call("CancelPortFolder", json!([])));
+            }
+        } else {
+            self.job.clear();
+        }
+    }
+}
+
+/// A dashed area to drop a file on or click to browse.
+pub fn drop_zone(ui: &mut Ui, t: &Look, hint: &str, types: &[&str], height: f32) -> Option<PathBuf> {
+    let (rect, zone) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+    let hot = zone.hovered() || zone.has_focus() || ui.input(|i| !i.raw.hovered_files.is_empty());
+    if hot {
+        ui.painter().rect_filled(rect, 8, t.accent_soft);
+    }
+    let r = rect.shrink(1.0);
+    let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
+    ui.painter().extend(Shape::dashed_line(&corners, Stroke::new(2.0, if hot { t.accent } else { t.strong }), 7.0, 5.0));
+    let mid = rect.center();
+    let p = ui.painter();
+    p.text(mid - vec2(0.0, 24.0), Align2::CENTER_CENTER, icon::UPLOAD_SIMPLE, FontId::proportional(28.0), t.accent);
+    p.text(mid + vec2(0.0, 8.0), Align2::CENTER_CENTER, hint, FontId::proportional(12.0), t.text2);
+    p.text(mid + vec2(0.0, 26.0), Align2::CENTER_CENTER, "or click to browse", FontId::proportional(10.8), t.muted);
+    zone.widget_info(|| WidgetInfo::labeled(Role::Button, true, hint));
+    if zone.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+        return pick(types);
+    }
+    dropped(ui, types)
+}
+
+pub fn pick(types: &[&str]) -> Option<PathBuf> {
+    rfd::FileDialog::new().add_filter("Supported files", types).pick_file()
+}
+
+/// A file of one of these types dropped on the window in this frame.
+pub fn dropped(ui: &Ui, types: &[&str]) -> Option<PathBuf> {
+    ui.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_owned()).find(|p| has_type(p, types)))
+}
+
+pub fn has_type(path: &std::path::Path, types: &[&str]) -> bool {
+    types.contains(&path.extension().unwrap_or_default().to_string_lossy().to_lowercase().as_str())
+}
+
+pub fn file_name(path: &std::path::Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+}
+
+/// A link box that starts by itself on paste, or on Enter.
+pub fn link_box(ui: &mut Ui, link: &mut String, hint: &str) -> Option<String> {
+    let edit = ui.add(TextEdit::singleline(link).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(10.0, 9.0)));
+    let pasted = edit.has_focus() && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Paste(_))));
+    let entered = edit.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+    let trimmed = link.trim();
+    ((pasted || entered) && !trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_tracks_packs_and_percent() {
+        let mut p = Progress::default();
+        p.update(&json!({ "title": "Done", "message": "a", "icon": "done", "fileName": "a.zip", "total": 4, "completed": 1 }));
+        p.update(&json!({ "title": "Failed", "message": "b", "icon": "fail", "fileName": "b.zip", "total": 4, "completed": 2 }));
+        p.update(&json!({ "title": "Failed", "message": "a", "icon": "fail", "fileName": "a.zip", "total": 0, "completed": 0 }));
+        assert_eq!((p.percent, p.total, p.completed), (50.0, 4, 2));
+        assert_eq!(p.packs, [("a.zip".to_owned(), false), ("b.zip".to_owned(), false)]);
+    }
+}

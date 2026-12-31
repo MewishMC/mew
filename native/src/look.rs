@@ -1,0 +1,556 @@
+//! The Appearance settings and everything painted with them. Colours come from MEW's theme.css.
+use base64::{Engine, prelude::BASE64_STANDARD};
+use eframe::egui::{self, *};
+use serde_json::{Value, json};
+use std::{io, path::PathBuf};
+
+pub const DEFAULT_HUE: f32 = 336.0;
+pub const FONTS: &[(&str, &str, &str)] = &[
+    ("Segoe UI", "segoeui", "segoeuib"),
+    ("Calibri", "calibri", "calibrib"),
+    ("Candara", "candara", "candarab"),
+    ("Bahnschrift", "bahnschrift", "bahnschrift"),
+    ("Cascadia Code", "CascadiaCode", "CascadiaCode"),
+    ("Consolas", "consola", "consolab"),
+    ("Courier New", "cour", "courbd"),
+    ("Georgia", "georgia", "georgiab"),
+    ("Palatino Linotype", "pala", "palab"),
+    ("Trebuchet MS", "trebuc", "trebucbd"),
+    ("Verdana", "verdana", "verdanab"),
+    ("Tahoma", "tahoma", "tahomabd"),
+    ("Comic Sans MS", "comic", "comicbd"),
+    ("Impact", "impact", "impact"),
+    ("Arial Black", "ariblk", "ariblk"),
+];
+
+/// What the current app keeps in browser storage, in the same shape as its exported appearance file.
+#[derive(Clone, PartialEq)]
+pub struct Appearance {
+    pub hue: f32,
+    pub neutral: bool,
+    pub right: bool,
+    pub glass: bool,
+    pub backdrop: String,
+    pub blur: f32,
+    pub font: String,
+    pub font_data: String,
+    /// Kept only so an exported file still works in the current app: there is no CSS here.
+    pub css: String,
+    pub java_version: String,
+    pub home_animated: bool,
+}
+
+impl Default for Appearance {
+    fn default() -> Self {
+        Self {
+            hue: DEFAULT_HUE, neutral: false, right: false, glass: false, backdrop: String::new(), blur: 0.0,
+            font: String::new(), font_data: String::new(), css: String::new(), java_version: String::new(),
+            home_animated: false,
+        }
+    }
+}
+
+impl Appearance {
+    fn path() -> PathBuf {
+        crate::settings::data_dir().join("Settings").join("appearance.json")
+    }
+
+    pub fn load() -> Self {
+        let mut a = Self::default();
+        if let Some(v) = std::fs::read(Self::path()).ok().and_then(|d| serde_json::from_slice(&d).ok()) {
+            a.merge(&v);
+        }
+        a
+    }
+
+    pub fn save(&self) -> io::Result<()> {
+        let path = Self::path();
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        let tmp = path.with_extension("tmp");
+        std::fs::write(&tmp, self.to_json().to_string())?;
+        std::fs::rename(tmp, path)
+    }
+
+    /// Takes over every valid field, as the current app's Import does.
+    pub fn merge(&mut self, v: &Value) {
+        let text = |k: &str, to: &mut String| if let Some(s) = v[k].as_str() { *to = s.into() };
+        let flag = |k: &str, to: &mut bool| if let Some(b) = v[k].as_bool() { *to = b };
+        if let Some(h) = v["hue"].as_f64().filter(|h| (0.0..=360.0).contains(h)) {
+            self.hue = h.round() as f32;
+        }
+        if let Some(b) = v["blur"].as_f64().filter(|b| (0.0..=24.0).contains(b)) {
+            self.blur = b.round() as f32;
+        }
+        match v["side"].as_str() {
+            Some("right") => self.right = true,
+            Some("left") => self.right = false,
+            _ => {}
+        }
+        flag("neutral", &mut self.neutral);
+        flag("glass", &mut self.glass);
+        flag("homeAnimated", &mut self.home_animated);
+        text("backdrop", &mut self.backdrop);
+        text("font", &mut self.font);
+        text("fontData", &mut self.font_data);
+        text("css", &mut self.css);
+        text("javaVersion", &mut self.java_version);
+    }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "version": 1, "hue": self.hue, "neutral": self.neutral, "side": if self.right { "right" } else { "left" },
+            "glass": self.glass, "backdrop": self.backdrop, "blur": self.blur, "font": self.font,
+            "fontData": self.font_data, "css": self.css, "javaVersion": self.java_version,
+            "homeAnimated": self.home_animated,
+        })
+    }
+}
+
+pub fn data_uri(uri: &str) -> Option<Vec<u8>> {
+    BASE64_STANDARD.decode(uri.split_once(',')?.1).ok()
+}
+
+pub fn to_data_uri(mime: &str, data: &[u8]) -> String {
+    format!("data:{mime};base64,{}", BASE64_STANDARD.encode(data))
+}
+
+#[derive(Clone, Copy)]
+struct Glass {
+    image: TextureId,
+    size: Vec2,
+}
+
+#[derive(Clone, Copy)]
+pub struct Look {
+    pub dark: bool,
+    pub hue: f32,
+    pub body: Color32,
+    pub chrome: Color32,
+    pub surface: Color32,
+    pub input: Color32,
+    pub hover: Color32,
+    pub hover3: Color32,
+    pub track: Color32,
+    pub line: Color32,
+    pub ring: Color32,
+    pub strong: Color32,
+    pub text: Color32,
+    pub text2: Color32,
+    pub muted: Color32,
+    pub accent: Color32,
+    pub accent_dark: Color32,
+    pub accent_light: Color32,
+    pub accent_soft: Color32,
+    pub button: Color32,
+    pub button_edge: Color32,
+    pub button_text: Color32,
+    pub checker: [Color32; 2],
+    glass: Option<Glass>,
+    screen: Rect,
+}
+
+pub const GREEN: Color32 = Color32::from_rgb(0x22, 0xc5, 0x5e);
+pub const RED: Color32 = Color32::from_rgb(0xef, 0x44, 0x44);
+pub const AMBER: Color32 = Color32::from_rgb(0xf5, 0x9e, 0x0b);
+
+pub fn hsl(h: f32, s: f32, l: f32) -> Color32 {
+    let (s, l) = (s / 100.0, l / 100.0);
+    let f = |n: f32| {
+        let k = (n + h / 30.0) % 12.0;
+        ((l - s * l.min(1.0 - l) * (k - 3.0).min(9.0 - k).clamp(-1.0, 1.0)) * 255.0).round() as u8
+    };
+    Color32::from_rgb(f(0.0), f(8.0), f(4.0))
+}
+
+fn grey(l: f32) -> Color32 {
+    hsl(0.0, 0.0, l)
+}
+
+impl Look {
+    pub fn new(dark: bool, a: &Appearance) -> Self {
+        let hue = |s: f32, l: f32| hsl(a.hue, if a.neutral { 0.0 } else { s }, l);
+        let soft = |x| hue(60.0, 65.0).gamma_multiply(x);
+        let (glass, screen) = (None, Rect::ZERO);
+        if dark {
+            Self {
+                dark, hue: a.hue, body: grey(2.0), chrome: grey(3.0), surface: grey(4.0), input: grey(5.0), hover: grey(8.0), hover3: grey(12.0),
+                track: grey(15.0), line: grey(12.0), ring: grey(12.0), strong: grey(25.0), text: Color32::WHITE,
+                text2: grey(82.0), muted: grey(64.0), accent: hue(71.0, 69.0), accent_dark: hue(60.0, 35.0),
+                accent_light: hue(60.0, 70.0), accent_soft: soft(0.15), button: grey(10.0), button_edge: grey(7.0),
+                button_text: grey(80.0), checker: [grey(15.0), grey(10.0)], glass, screen,
+            }
+        } else {
+            Self {
+                dark, hue: a.hue, body: grey(97.0), chrome: grey(95.0), surface: Color32::WHITE, input: grey(96.0), hover: grey(93.0), hover3: grey(89.0),
+                track: grey(85.0), line: grey(92.0), ring: grey(90.0), strong: grey(80.0), text: grey(10.0),
+                text2: grey(32.0), muted: grey(41.0), accent: hue(57.0, 60.0), accent_dark: hue(55.0, 38.0),
+                accent_light: hue(60.0, 50.0), accent_soft: soft(0.12), button: grey(93.0), button_edge: grey(78.0),
+                button_text: grey(25.0), checker: [grey(88.0), grey(91.0)], glass, screen,
+            }
+        }
+    }
+
+    fn apply(&self, ctx: &Context) {
+        let mut v = if self.dark { Visuals::dark() } else { Visuals::light() };
+        v.panel_fill = self.body;
+        v.window_fill = self.surface;
+        v.window_stroke = Stroke::new(2.0, self.ring);
+        v.extreme_bg_color = self.input;
+        v.text_edit_bg_color = Some(self.input);
+        v.override_text_color = Some(self.text2);
+        v.selection.bg_fill = self.accent.gamma_multiply(0.45);
+        v.selection.stroke = Stroke::new(1.0, self.accent);
+        v.slider_trailing_fill = true;
+        for (w, edge) in [
+            (&mut v.widgets.inactive, self.strong),
+            (&mut v.widgets.hovered, self.accent),
+            (&mut v.widgets.active, self.accent),
+            (&mut v.widgets.open, self.accent),
+        ] {
+            w.bg_fill = self.input;
+            w.weak_bg_fill = self.input;
+            w.bg_stroke = Stroke::new(1.0, edge);
+            w.corner_radius = 4.into();
+            w.expansion = 0.0;
+        }
+        let theme = if self.dark { egui::Theme::Dark } else { egui::Theme::Light };
+        ctx.set_theme(theme);
+        ctx.set_visuals_of(theme, v);
+    }
+
+    /// Bedrock's colour codes, darkened or lifted to stay readable, as in theme.css.
+    fn code(&self, c: char) -> Option<Color32> {
+        const KEYS: &str = "0123456789abcdefghijmnpqstuvw";
+        const LIGHT: [u32; 29] = [
+            0x000000, 0x0000aa, 0x008700, 0x008181, 0xaa0000, 0xaa00aa, 0x9f6a00, 0x757575, 0x555555, 0x5555ff,
+            0x008800, 0x008282, 0xea0000, 0xcf00cf, 0x787800, 0x757575, 0x7b7703, 0x9a685e, 0x7c7373, 0x443a3b,
+            0x971607, 0xa96147, 0x907117, 0x0e872e, 0x1f8275, 0x21497b, 0x9757c4, 0xba5910, 0x1e6aff,
+        ];
+        const DARK: [u32; 29] = [
+            0x7a7a7a, 0x6767ff, 0x00aa00, 0x00aaaa, 0xf50000, 0xd900d9, 0xffaa00, 0xc6c6c6, 0x7a7a7a, 0x6767ff,
+            0x55ff55, 0x55ffff, 0xff5555, 0xff55ff, 0xffff55, 0xffffff, 0xddd605, 0xe3d4d1, 0xcecaca, 0x8a7678,
+            0xef230b, 0xb4684d, 0xdeb12d, 0x119f36, 0x2cbaa8, 0x3c7bcb, 0x9d61c8, 0xeb7114, 0x8cb3ff,
+        ];
+        let rgb = (if self.dark { DARK } else { LIGHT })[KEYS.find(c)?];
+        Some(Color32::from_rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8))
+    }
+
+    /// Pack names carry § codes for colour, bold and italics.
+    pub fn coded(&self, text: &str, size: f32, color: Color32) -> text::LayoutJob {
+        let mut job = text::LayoutJob::default();
+        let (mut fg, mut strong, mut italics) = (color, false, false);
+        let mut run = String::new();
+        let mut flush = |run: &mut String, fg, strong, italics| {
+            let font_id = if strong { bold(size) } else { FontId::proportional(size) };
+            job.append(run, 0.0, TextFormat { font_id, color: fg, italics, ..Default::default() });
+            run.clear();
+        };
+        let mut chars = text.chars().peekable();
+        while let Some(c) = chars.next() {
+            let code = if c == '§' { chars.peek().map(|c| c.to_ascii_lowercase()) } else { None };
+            let known = code.and_then(|k| self.code(k));
+            if !(known.is_some() || matches!(code, Some('l' | 'o' | 'k' | 'r'))) {
+                run.push(c);
+                continue;
+            }
+            chars.next();
+            flush(&mut run, fg, strong, italics);
+            match (known, code) {
+                (Some(c), _) => (fg, strong, italics) = (c, false, false),
+                (_, Some('l')) => strong = true,
+                (_, Some('o')) => italics = true,
+                (_, Some('r')) => (fg, strong, italics) = (color, false, false),
+                _ => {}
+            }
+        }
+        flush(&mut run, fg, strong, italics);
+        job
+    }
+
+    /// A panel's background: solid, or the blurred backdrop behind glass.
+    fn panel_shape(&self, rect: Rect, radius: CornerRadius) -> Shape {
+        let ring = Shape::rect_stroke(rect, radius, Stroke::new(2.0, self.ring), StrokeKind::Inside);
+        let Some(g) = self.glass else {
+            return Shape::Vec(vec![Shape::rect_filled(rect, radius, self.surface), ring]);
+        };
+        let fill = if self.dark { Color32::from_rgba_unmultiplied(12, 12, 14, 224) } else { Color32::from_rgba_unmultiplied(255, 255, 255, 237) };
+        let image = epaint::RectShape::filled(rect, radius, Color32::WHITE).with_texture(g.image, cover(g.size, self.screen, rect));
+        Shape::Vec(vec![image.into(), Shape::rect_filled(rect, radius, fill), ring])
+    }
+}
+
+/// The part of a `size` image, scaled to cover `screen`, that lies behind `rect`.
+fn cover(size: Vec2, screen: Rect, rect: Rect) -> Rect {
+    let shown = size * (screen.width() / size.x).max(screen.height() / size.y);
+    let full = Rect::from_center_size(screen.center(), shown);
+    let uv = |p: Pos2| ((p - full.min) / shown).to_pos2();
+    Rect::from_min_max(uv(rect.min), uv(rect.max))
+}
+
+/// Owns the fonts and textures behind a Look, and rebuilds only what changed.
+#[derive(Default)]
+pub struct Painter {
+    fonts: Option<(String, String)>,
+    source: Option<image::RgbImage>,
+    source_uri: String,
+    blur: Option<f32>,
+    backdrop: Option<TextureHandle>,
+    glass: Option<TextureHandle>,
+}
+
+impl Painter {
+    pub fn look(&mut self, ctx: &Context, dark: bool, a: &Appearance) -> Look {
+        if self.fonts.as_ref().is_none_or(|f| f.0 != a.font || f.1 != a.font_data) {
+            self.fonts = Some((a.font.clone(), a.font_data.clone()));
+            set_fonts(ctx, a);
+        }
+        if self.source_uri != a.backdrop {
+            self.source_uri = a.backdrop.clone();
+            self.source = data_uri(&a.backdrop).and_then(|d| image::load_from_memory(&d).ok()).map(|i| i.into_rgb8());
+            (self.blur, self.backdrop, self.glass) = (None, None, None);
+        }
+        if let Some(img) = &self.source {
+            let upload = |name: &str, blur: f32| {
+                // A blurred image has no fine detail left, so a smaller texture looks the same.
+                let scale = if blur > 0.0 { (3.0 / blur).min(1.0) } else { 1.0 };
+                let (w, h) = ((img.width() as f32 * scale).max(1.0) as u32, (img.height() as f32 * scale).max(1.0) as u32);
+                let mut small = image::imageops::resize(img, w, h, image::imageops::FilterType::Triangle);
+                if blur > 0.0 {
+                    small = image::imageops::fast_blur(&small, blur * scale);
+                }
+                ctx.load_texture(name, ColorImage::from_rgb([w as usize, h as usize], &small), TextureOptions::LINEAR)
+            };
+            if self.blur != Some(a.blur) {
+                self.backdrop = Some(upload("backdrop", a.blur));
+                self.blur = Some(a.blur);
+            }
+            if a.glass && self.glass.is_none() {
+                self.glass = Some(upload("glass", 14.0));
+            }
+        }
+        let mut look = Look::new(dark, a);
+        look.screen = ctx.content_rect();
+        look.glass = self.glass.as_ref().filter(|_| a.glass).map(|g| Glass { image: g.id(), size: g.resolution_vec2() });
+        look.apply(ctx);
+        look
+    }
+
+    pub fn paint_backdrop(&self, ui: &Ui, rect: Rect) {
+        if let Some(b) = &self.backdrop {
+            let uv = cover(b.resolution_vec2(), ui.ctx().content_rect(), rect);
+            ui.painter().image(b.id(), rect, uv, Color32::WHITE);
+        }
+    }
+}
+
+fn set_fonts(ctx: &Context, a: &Appearance) {
+    let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
+    let mut fonts = FontDefinitions::empty();
+    let (mut body, mut strong) = (vec![], vec![]);
+    let custom = data_uri(&a.font_data).filter(|d| is_font(d));
+    if let Some(data) = custom {
+        fonts.font_data.insert("custom".into(), FontData::from_owned(data).into());
+        body.push("custom".to_owned());
+        strong.push("custom".to_owned());
+    }
+    let chosen = FONTS.iter().find(|f| f.0 == a.font);
+    // Segoe UI stays behind any other font, for the characters that font lacks.
+    for (_, regular, heavy) in chosen.into_iter().chain(&FONTS[..1]) {
+        for (file, list) in [(regular, &mut body), (heavy, &mut strong)] {
+            let name = (*file).to_owned();
+            if !fonts.font_data.contains_key(&name) {
+                let Ok(data) = std::fs::read(dir.join(format!("{file}.ttf"))) else { continue };
+                fonts.font_data.insert(name.clone(), FontData::from_owned(data).into());
+            }
+            if !list.contains(&name) {
+                list.push(name);
+            }
+        }
+    }
+    fonts.font_data.insert("icons".into(), egui_phosphor::Variant::Fill.font_data().into());
+    body.push("icons".into());
+    strong.push("icons".into());
+    let mut mono = body.clone();
+    if let Ok(data) = std::fs::read(dir.join("consola.ttf")) {
+        fonts.font_data.insert("mono".into(), FontData::from_owned(data).into());
+        mono.insert(0, "mono".into());
+    }
+    fonts.families.insert(FontFamily::Monospace, mono);
+    fonts.families.insert(FontFamily::Proportional, body);
+    fonts.families.insert(FontFamily::Name("bold".into()), strong);
+    ctx.set_fonts(fonts);
+}
+
+/// Only plain TrueType and OpenType files can be drawn; a bad file would crash the text renderer.
+pub fn is_font(data: &[u8]) -> bool {
+    matches!(data.get(..4), Some([0, 1, 0, 0] | b"OTTO" | b"true"))
+}
+
+pub fn bold(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("bold".into()))
+}
+
+pub fn label(ui: &mut Ui, text: &str, size: f32, color: Color32) -> Response {
+    ui.add(Label::new(RichText::new(text).size(size).color(color)).wrap())
+}
+
+pub fn heading(ui: &mut Ui, text: &str, size: f32, color: Color32) -> Response {
+    ui.add(Label::new(RichText::new(text).font(bold(size)).color(color)).wrap())
+}
+
+/// A bare panel of a fixed width.
+pub fn panel<R>(ui: &mut Ui, t: &Look, width: f32, margin: Margin, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    let back = ui.painter().add(Shape::Noop);
+    let inner = Frame::new().inner_margin(margin).show(ui, |ui| {
+        ui.set_width(width - margin.leftf() - margin.rightf());
+        ui.with_layout(Layout::top_down(Align::Min), body).inner
+    });
+    ui.painter().set(back, t.panel_shape(inner.response.rect, 7.into()));
+    inner
+}
+
+/// The pink strip that opens a card.
+pub fn strip(ui: &mut Ui, t: &Look, title: &str) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 39.0), Sense::hover());
+    let shape = CornerRadius { nw: 6, ne: 6, sw: 10, se: 10 };
+    ui.painter().rect_filled(rect, shape, t.accent_dark);
+    ui.painter().rect_filled(rect.with_max_y(rect.max.y - 3.0), shape, t.accent);
+    spaced(ui, rect.left_center() + vec2(16.0, -1.5), &title.to_uppercase(), bold(12.0), Color32::WHITE, 1.4);
+}
+
+/// A panel that opens with a pink title strip.
+pub fn card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    panel(ui, t, width, Margin::ZERO, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        strip(ui, t, title);
+        Frame::new().inner_margin(Margin { left: 22, right: 22, top: 14, bottom: 20 }).show(ui, |ui| {
+            ui.set_width(width - 44.0);
+            ui.spacing_mut().item_spacing.y = 8.0;
+            body(ui)
+        }).inner
+    })
+}
+
+/// A scrolling page with one centred column. `middle` also centres it vertically when it fits.
+pub fn page<R>(ui: &mut Ui, max_width: f32, middle: bool, body: impl FnOnce(&mut Ui, f32) -> R) -> R {
+    let id = ui.scope_id().with("height");
+    let room = ui.available_height();
+    ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        let width = (ui.available_width() - 28.0).min(max_width);
+        let last = ui.data(|d| d.get_temp::<f32>(id));
+        let pad = if middle { ((room - last.unwrap_or(room)) / 2.0).max(12.0) } else { 14.0 };
+        ui.add_space(pad);
+        let inner = ui.vertical_centered(|ui| {
+            ui.set_max_width(width);
+            ui.spacing_mut().item_spacing.y = 14.0;
+            body(ui, width)
+        });
+        let height = inner.response.rect.height();
+        if last.is_none_or(|l| (l - height).abs() > 0.5) {
+            ui.data_mut(|d| d.insert_temp(id, height));
+            ui.ctx().request_repaint();
+        }
+        ui.add_space(14.0);
+        inner.inner
+    }).inner
+}
+
+/// Letter-spaced text, vertically centred on `pos`. Returns its right edge.
+pub fn spaced(ui: &Ui, pos: Pos2, text: &str, font: FontId, color: Color32, spacing: f32) -> f32 {
+    let mut job = text::LayoutJob::default();
+    job.append(text, 0.0, TextFormat { font_id: font, color, extra_letter_spacing: spacing, ..Default::default() });
+    let galley = ui.painter().layout_job(job);
+    let size = galley.size();
+    ui.painter().galley(pos - vec2(0.0, size.y / 2.0), galley, color);
+    pos.x + size.x
+}
+
+/// MEW's bevelled button; `main` is the pink one.
+pub fn button(ui: &mut Ui, t: &Look, text: &str, main: bool) -> Response {
+    let (fill, edge, color) =
+        if main { (t.accent, t.accent_dark, Color32::WHITE) } else { (t.button, t.button_edge, t.button_text) };
+    let on = ui.is_enabled();
+    let galley = ui.painter().layout_no_wrap(text.to_uppercase(), bold(11.5), color);
+    let (rect, response) = ui.allocate_exact_size(galley.size() + vec2(22.0, 14.0), Sense::click());
+    let down = response.is_pointer_button_down_on();
+    let face = rect.with_max_y(rect.max.y - 3.0).translate(vec2(0.0, if down { 2.0 } else { 0.0 })).shrink2(vec2(2.0, 0.0));
+    ui.painter().rect_filled(rect, 4, edge);
+    let fill = if response.hovered() { fill.lerp_to_gamma(Color32::WHITE, 0.08) } else { fill };
+    ui.painter().rect_filled(face.with_min_y(face.min.y + 2.0), 3, fill);
+    ui.painter().galley(face.center() - galley.size() / 2.0, galley, color);
+    if response.has_focus() {
+        ui.painter().rect_stroke(rect, 4, Stroke::new(2.0, t.accent_light), StrokeKind::Outside);
+    }
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, on, text));
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+/// Joined choice buttons; returns the one clicked.
+pub fn choice<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[(T, &str)]) -> Option<T> {
+    let mut picked = None;
+    // Always left to right, also inside a row's right-aligned side.
+    ui.allocate_ui_with_layout(vec2(0.0, 28.0), Layout::left_to_right(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+        for (value, text) in options {
+            if button(ui, t, text, *value == now).clicked() && *value != now {
+                picked = Some(*value);
+            }
+        }
+    });
+    picked
+}
+
+pub fn toggle(ui: &mut Ui, t: &Look, on: bool, name: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(vec2(40.0, 22.0), Sense::click());
+    let k = ui.ctx().animate_bool(response.id, on);
+    let edge = if on || response.has_focus() { t.accent } else { t.strong };
+    let fill = t.track.lerp_to_gamma(t.surface.lerp_to_gamma(t.accent, 0.3), k);
+    ui.painter().rect(rect, 11, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
+    let knob = pos2(egui::lerp(rect.left() + 11.0..=rect.right() - 11.0, k), rect.center().y);
+    ui.painter().circle_filled(knob, 8.0, t.muted.lerp_to_gamma(t.accent, k));
+    response.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, name));
+    response.on_hover_cursor(CursorIcon::PointingHand)
+}
+
+pub fn text_box(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
+    ui.add(TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(9.0, 7.0)))
+}
+
+pub fn bar(ui: &mut Ui, t: &Look, percent: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 12.0), Sense::hover());
+    ui.painter().rect(rect, 4, t.hover3, Stroke::new(2.0, t.track), StrokeKind::Inside);
+    let inner = rect.shrink(2.0);
+    ui.painter().rect_filled(inner.with_max_x(inner.left() + inner.width() * (percent / 100.0).clamp(0.0, 1.0)), 2, t.accent);
+}
+
+/// A spinner while working, then a green or red dot.
+pub fn status_dot(ui: &mut Ui, t: &Look, size: f32, done: Option<bool>) {
+    match done {
+        None => _ = ui.add(Spinner::new().size(size).color(t.accent)),
+        Some(ok) => {
+            let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
+            ui.painter().circle_stroke(rect.center(), size / 2.0 - 1.5, Stroke::new(3.0, if ok { GREEN } else { RED }));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn appearance_round_trips_and_rejects_bad_values() {
+        let mut a = Appearance { hue: 120.0, glass: true, right: true, ..Default::default() };
+        let mut b = Appearance::default();
+        b.merge(&a.to_json());
+        assert!(a == b);
+        a.merge(&json!({ "hue": 900, "blur": -1, "side": "up", "glass": "yes" }));
+        assert!(a == b);
+    }
+
+    #[test]
+    fn pack_names_lose_their_codes() {
+        let look = Look::new(true, &Appearance::default());
+        assert_eq!(look.coded("§aGreen §l§zBold§r §", 12.0, Color32::RED).text, "Green §zBold §");
+    }
+}

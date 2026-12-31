@@ -1,0 +1,387 @@
+#![windows_subsystem = "windows"]
+mod backend;
+mod cx;
+mod look;
+mod pages;
+mod settings;
+
+use backend::{Backend, Reply, ready};
+use cx::Cx;
+use eframe::egui::{self, viewport::ResizeDirection as Dir, *};
+use egui_phosphor::fill as icon;
+use look::{Appearance, Painter, bold, button, label, spaced};
+use pages::*;
+use serde_json::{Value, json};
+use settings::Settings;
+
+const NAV: &[(&str, &[(&str, &str)])] = &[
+    ("Dashboard", &[(icon::HOUSE, HOME), (icon::CLOCK, "Recent Packs")]),
+    ("Tools", &[
+        (icon::PACKAGE, PORTER), (icon::FOLDER_OPEN, MULTI), (icon::PALETTE, CX_EDITOR),
+        (icon::VIDEO_CAMERA, "Animated Inventory"), (icon::CLOUD_SUN, "Sky Converter"), (icon::EYE, "Pack Viewer"),
+        (icon::FILE_TEXT, "Manifest"), (icon::CLIPBOARD_TEXT, "Pack Check"),
+    ]),
+    ("App", &[
+        (icon::INFO, "About"), (icon::LIST_BULLETS, "Changelog"), (icon::SWATCHES, "Appearance"),
+        (icon::GEAR, "Settings"), (icon::ENVELOPE, "Contact"),
+    ]),
+];
+pub const HOME: &str = "Home";
+pub const PORTER: &str = "Pack Porter";
+pub const MULTI: &str = "Multi-Pack Porter";
+pub const CX_EDITOR: &str = "Pack Editor";
+
+struct Mew {
+    cx: Cx,
+    painter: Painter,
+    update: Update,
+    home: info::Home,
+    recent: info::Recent,
+    changelog: info::Changelog,
+    porter: porter::Porter,
+    multi: porter::Multi,
+    settings: pages::settings::Settings,
+    logo: TextureHandle,
+    ball: [TextureHandle; 2],
+}
+
+/// The "new version" notice, shared by the banner and the About page.
+#[derive(Default)]
+pub struct Update {
+    asked: Option<Reply>,
+    asked_version: Option<Reply>,
+    starting: Option<Reply>,
+    version: String,
+    current: String,
+    failed: String,
+    dismissed: bool,
+}
+
+impl Update {
+    fn poll(&mut self) {
+        if let Some(Ok(v)) = ready(&mut self.asked) {
+            if v["needsUpdate"] == true {
+                self.version = v["latestVersion"].as_str().unwrap_or_default().into();
+            }
+        }
+        if let Some(Ok(v)) = ready(&mut self.asked_version) {
+            self.current = v.as_str().unwrap_or_default().into();
+        }
+        if let Some(Err(e)) = ready(&mut self.starting) {
+            self.failed = e;
+        }
+    }
+
+    pub fn available(&self) -> bool {
+        !self.version.is_empty()
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui, cx: &mut Cx) {
+        let t = cx.look;
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(icon::DOWNLOAD_SIMPLE).size(15.0).color(t.accent));
+            if self.failed.is_empty() {
+                label(ui, &format!("A new version (v{}) is available!", self.version), 12.0, t.text2);
+                if button(ui, &t, &format!("{} Update now", icon::ARROW_UP), true).clicked() && self.starting.is_none() {
+                    self.starting = cx.call("StartUpdate", json!([]));
+                }
+            } else {
+                label(ui, &format!("Update failed — {}", self.failed), 12.0, t.text2);
+                if button(ui, &t, "View on GitHub", false).clicked() {
+                    drop(cx.call("OpenDownloadLink", json!([format!("{}/releases", info::GITHUB)])));
+                }
+            }
+        });
+    }
+}
+
+fn texture(ctx: &Context, name: &str, png: &[u8], options: TextureOptions) -> TextureHandle {
+    let img = image::load_from_memory(png).expect("bundled image").into_rgba8();
+    let size = [img.width() as usize, img.height() as usize];
+    ctx.load_texture(name, ColorImage::from_rgba_unmultiplied(size, &img), options)
+}
+
+impl Mew {
+    fn new(ctx: &Context) -> Result<Self, String> {
+        let helper = Backend::start("serve", ctx)?;
+        let (settings, loaded) = Settings::load(settings::data_dir().join("Settings").join("settings.json"));
+        let appearance = Appearance::load();
+        let mut painter = Painter::default();
+        let look = painter.look(ctx, settings.text("theme") != "light", &appearance);
+        let mut cx = Cx::new(ctx, settings, appearance, look, helper, HOME);
+        if let Err(e) = loaded {
+            cx.error(format!("Your settings could not be read, so defaults are shown: {e}"));
+        }
+        cx.discord("Browsing MEW", "Minecraft Bedrock Texture Pack Manager");
+        let update = Update { asked: cx.call("CheckForUpdate", json!([])), asked_version: cx.call("GetVersion", json!([])), ..Default::default() };
+        Ok(Self {
+            cx,
+            painter,
+            update,
+            home: Default::default(),
+            recent: Default::default(),
+            changelog: Default::default(),
+            porter: Default::default(),
+            multi: Default::default(),
+            settings: Default::default(),
+            logo: texture(ctx, "logo", include_bytes!("../assets/logo-small.png"), TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear))),
+            ball: [
+                texture(ctx, "ball", include_bytes!("../assets/pokeball.png"), TextureOptions::NEAREST),
+                texture(ctx, "ball-dark", include_bytes!("../assets/pokeball-dark.png"), TextureOptions::NEAREST),
+            ],
+        })
+    }
+
+    fn title_bar(&self, ui: &mut Ui) {
+        let t = &self.cx.look;
+        let bar = ui.max_rect();
+        let drag = ui.interact(bar, ui.scope_id().with("drag"), Sense::click_and_drag());
+        let max = ui.input(|i| i.viewport().maximized.unwrap_or(false));
+        if drag.double_clicked() {
+            ui.send_viewport_cmd(ViewportCommand::Maximized(!max));
+        } else if drag.drag_started() {
+            ui.send_viewport_cmd(ViewportCommand::StartDrag);
+        }
+        let p = ui.painter();
+        let edge = Stroke::new(2.0, t.accent_dark);
+        p.rect_filled(bar, 0, t.accent);
+        p.hline(bar.x_range(), bar.bottom() - 1.0, edge);
+        let ball = Rect::from_min_size(bar.min + vec2(4.0, 2.0), Vec2::splat(28.0));
+        p.image(self.ball[t.dark as usize].id(), ball, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
+        let mid = bar.center().y - 1.0;
+        let end = spaced(ui, pos2(46.0, mid), &self.cx.page.to_uppercase(), bold(11.7), Color32::WHITE, 1.4);
+        p.vline(end + 14.0, bar.y_range(), edge);
+
+        let mut x = bar.right() - 36.0;
+        for (name, cmd) in [
+            ("Close", ViewportCommand::Close),
+            ("Maximise or restore", ViewportCommand::Maximized(!max)),
+            ("Minimise", ViewportCommand::Minimized(true)),
+        ] {
+            let rect = Rect::from_min_size(pos2(x, mid - 11.0), vec2(28.0, 22.0));
+            let r = ui.interact(rect, ui.scope_id().with(name), Sense::click());
+            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+            if r.hovered() {
+                p.rect_filled(rect, 4, t.accent_dark);
+            }
+            let (g, pen) = (Rect::from_center_size(rect.center(), Vec2::splat(9.0)), Stroke::new(1.5, Color32::WHITE));
+            match cmd {
+                ViewportCommand::Close => {
+                    p.line_segment([g.left_top(), g.right_bottom()], pen);
+                    p.line_segment([g.right_top(), g.left_bottom()], pen);
+                }
+                ViewportCommand::Maximized(_) => _ = p.rect_stroke(g, 1, pen, StrokeKind::Middle),
+                _ => _ = p.hline(g.x_range(), g.center().y, pen),
+            }
+            if r.clicked() {
+                ui.send_viewport_cmd(cmd);
+            }
+            x -= 32.0;
+        }
+        p.vline(x + 22.0, bar.y_range(), edge);
+    }
+
+    fn sidebar(&mut self, ui: &mut Ui) {
+        let t = self.cx.look;
+        let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
+        let frame = Rect::from_min_size(head.min + vec2(4.0, 0.0), Vec2::splat(38.0));
+        ui.painter().rect(frame, 10, t.accent_soft, Stroke::new(1.0, t.accent_dark), StrokeKind::Inside);
+        let size = self.logo.resolution_vec2();
+        let logo = Rect::from_center_size(frame.center(), size * (33.0 / size.max_elem()));
+        ui.painter().image(self.logo.id(), logo, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
+        spaced(ui, frame.right_top() + vec2(10.0, 11.0), "MEW", bold(15.0), t.text, 0.2);
+        spaced(ui, frame.right_top() + vec2(10.0, 28.0), "BEDROCK PACK TOOLS", FontId::proportional(9.5), t.muted, 0.6);
+        ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(1.0, t.line));
+        ui.add_space(12.0);
+
+        ui.spacing_mut().item_spacing.y = 1.0;
+        for (title, items) in NAV {
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 17.0), Sense::hover());
+            spaced(ui, rect.left_center() + vec2(12.0, -1.0), &title.to_uppercase(), bold(9.0), t.muted, 0.9);
+            for (glyph, name) in *items {
+                let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), Sense::click());
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, true, *name));
+                let active = self.cx.page == *name;
+                let (font, color) = if active { (bold(12.5), t.accent_light) } else { (FontId::proportional(12.5), t.muted) };
+                let p = ui.painter();
+                if active {
+                    p.rect_filled(rect, 8, t.accent_soft);
+                    p.rect_filled(Rect::from_min_max(rect.min + vec2(0.0, 8.0), pos2(rect.left() + 3.0, rect.bottom() - 8.0)), 2, t.accent);
+                } else if r.hovered() || r.has_focus() {
+                    p.rect_filled(rect, 8, t.hover);
+                }
+                p.text(rect.left_center() + vec2(21.0, 0.0), Align2::CENTER_CENTER, *glyph, FontId::proportional(17.0), if active { t.accent } else { color });
+                p.text(rect.left_center() + vec2(42.0, 0.0), Align2::LEFT_CENTER, *name, font, color);
+                if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
+                    self.cx.go = Some(name);
+                }
+            }
+            ui.add_space(9.0);
+        }
+        let foot = ui.max_rect();
+        ui.painter().hline(foot.x_range(), foot.bottom() - 20.0, Stroke::new(1.0, t.line));
+        ui.painter().text(foot.left_bottom() + vec2(4.0, 0.0), Align2::LEFT_BOTTOM, &format!("v{}", self.update.current), FontId::proportional(10.0), t.accent_light);
+    }
+
+    fn content(&mut self, ui: &mut Ui) {
+        let cx = &mut self.cx;
+        match cx.page {
+            HOME => self.home.ui(ui, cx),
+            "Recent Packs" => self.recent.ui(ui, cx),
+            PORTER => self.porter.ui(ui, cx),
+            MULTI => self.multi.ui(ui, cx),
+            "About" => info::about(ui, cx, &mut self.update),
+            "Changelog" => self.changelog.ui(ui, cx),
+            "Appearance" => appearance::ui(ui, cx),
+            "Settings" => self.settings.ui(ui, cx),
+            "Contact" => info::contact(ui, cx),
+            page => look::page(ui, 420.0, true, |ui, width| {
+                let t = cx.look;
+                look::card(ui, &t, page, width, |ui| label(ui, "This page is still being moved to the native version.", 13.0, t.muted));
+            }),
+        }
+    }
+
+    /// The small card that follows a job while another page is open.
+    fn notification(&mut self, ctx: &Context) {
+        let cx = &mut self.cx;
+        if !cx.job.active() || cx.job.dismissed || cx.job.source == cx.page {
+            return;
+        }
+        let t = cx.look;
+        let area = Area::new(Id::unique("job")).anchor(Align2::RIGHT_BOTTOM, vec2(-20.0, -20.0)).order(Order::Foreground);
+        let mut hide = false;
+        area.show(ctx, |ui| {
+            look::panel(ui, &t, 300.0, Margin::same(14), |ui| {
+                Sides::new().show(
+                    ui,
+                    |ui| {
+                        look::status_dot(ui, &t, 16.0, cx.job.done.then(|| !cx.job.failed()));
+                        look::heading(ui, cx.job.source, 12.5, t.text);
+                    },
+                    |ui| hide = ui.add(Button::new(icon::X_CIRCLE).frame(false)).on_hover_text("Hide").clicked(),
+                );
+                label(ui, &cx.job.status(), 11.5, t.text2);
+                look::bar(ui, &t, cx.job.percent);
+                let multi = cx.job.source == MULTI;
+                let packs = if multi && cx.job.total > 0 { format!("    {} / {} packs", cx.job.completed, cx.job.total) } else { String::new() };
+                label(ui, &format!("{}%{packs}", cx.job.percent), 10.5, t.muted);
+                ScrollArea::vertical().max_height(110.0).stick_to_bottom(true).show(ui, |ui| porter::pack_list(ui, cx));
+                if multi && cx.job.running() && button(ui, &t, "Cancel", false).clicked() {
+                    cx.cancel_job();
+                } else if ui.interact(ui.min_rect(), ui.scope_id().with("open"), Sense::click()).clicked() {
+                    cx.go = Some(cx.job.source);
+                }
+            });
+        });
+        cx.job.dismissed = hide;
+    }
+}
+
+/// The window has no system frame, so its edges have to start resizing themselves.
+fn resize_edges(ui: &Ui) {
+    let (pos, pressed, max) = ui.input(|i| (i.pointer.hover_pos(), i.pointer.primary_pressed(), i.viewport().maximized.unwrap_or(false)));
+    let (Some(p), false) = (pos, max) else { return };
+    let r = ui.ctx().content_rect().shrink(5.0);
+    let (w, e, n, s) = (p.x < r.left(), p.x > r.right(), p.y < r.top(), p.y > r.bottom());
+    let (dir, cursor) = match (w, e, n, s) {
+        (true, _, true, _) => (Dir::NorthWest, CursorIcon::ResizeNwSe),
+        (_, true, _, true) => (Dir::SouthEast, CursorIcon::ResizeNwSe),
+        (_, true, true, _) => (Dir::NorthEast, CursorIcon::ResizeNeSw),
+        (true, _, _, true) => (Dir::SouthWest, CursorIcon::ResizeNeSw),
+        (true, ..) => (Dir::West, CursorIcon::ResizeHorizontal),
+        (_, true, ..) => (Dir::East, CursorIcon::ResizeHorizontal),
+        (_, _, true, _) => (Dir::North, CursorIcon::ResizeVertical),
+        (_, _, _, true) => (Dir::South, CursorIcon::ResizeVertical),
+        _ => return,
+    };
+    ui.ctx().set_cursor_icon(cursor);
+    if pressed {
+        ui.send_viewport_cmd(ViewportCommand::BeginResize(dir));
+    }
+}
+
+impl eframe::App for Mew {
+    fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
+        let dark = self.cx.settings.text("theme") != "light";
+        self.cx.look = self.painter.look(ui.ctx(), dark, &self.cx.appearance);
+        self.cx.tick();
+        self.update.poll();
+        for (name, data) in &self.cx.events {
+            match (name.as_str(), data) {
+                ("open-url", Value::String(url)) => open_url(url),
+                ("quit", _) => ui.send_viewport_cmd(ViewportCommand::Close),
+                _ => {}
+            }
+        }
+        self.cx.show_popups();
+
+        self.painter.paint_backdrop(ui, ui.ctx().content_rect());
+        let bare = Frame::new();
+        Panel::top("title").frame(bare).exact_size(34.0).show_separator_line(false).show(ui, |ui| self.title_bar(ui));
+        if self.update.available() && !self.update.dismissed {
+            let t = self.cx.look;
+            let mut hide = false;
+            Panel::top("update").frame(bare.fill(t.accent_soft).inner_margin(6)).show_separator_line(false).show(ui, |ui| {
+                Sides::new().shrink_left().show(
+                    ui,
+                    |ui| self.update.ui(ui, &mut self.cx),
+                    |ui| hide = ui.add(Button::new(icon::X_CIRCLE).frame(false)).on_hover_text("Dismiss").clicked(),
+                );
+            });
+            self.update.dismissed = hide;
+        }
+        let right = self.cx.appearance.right;
+        let margin = Margin { left: if right { 6 } else { 12 }, right: if right { 12 } else { 6 }, top: 12, bottom: 12 };
+        let side = if right { Panel::right("nav-right") } else { Panel::left("nav") };
+        side.frame(bare.inner_margin(margin)).exact_size(250.0).resizable(false).show_separator_line(false).show(ui, |ui| {
+            let t = self.cx.look;
+            let size = ui.available_size();
+            look::panel(ui, &t, size.x, Margin { left: 12, right: 12, top: 14, bottom: 10 }, |ui| {
+                ui.set_min_height(size.y - 24.0);
+                self.sidebar(ui);
+            });
+        });
+        CentralPanel::default().frame(bare.inner_margin(6)).show(ui, |ui| self.content(ui));
+        self.notification(ui.ctx());
+        self.cx.entered = false;
+        if let Some(page) = self.cx.go.take().filter(|p| *p != self.cx.page) {
+            self.cx.page = page;
+            self.cx.entered = true;
+            ui.ctx().request_repaint();
+        }
+        resize_edges(ui);
+    }
+
+    fn clear_color(&self, _: &Visuals) -> [f32; 4] {
+        self.cx.look.body.to_normalized_gamma_f32()
+    }
+}
+
+/// Opens a web link in the default browser. Anything that is not a web link is ignored.
+fn open_url(url: &str) {
+    if url.starts_with("https://") || url.starts_with("http://") {
+        let _ = std::process::Command::new("rundll32").arg("url.dll,FileProtocolHandler").arg(url).spawn();
+    }
+}
+
+fn main() -> eframe::Result {
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/logo-small.png")).expect("bundled icon");
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title("MEW")
+            .with_inner_size([1200.0, 800.0])
+            .with_min_inner_size([800.0, 600.0])
+            .with_decorations(false)
+            .with_icon(icon),
+        centered: true,
+        ..Default::default()
+    };
+    eframe::run_native("mew-native", options, Box::new(|cc| match Mew::new(&cc.egui_ctx) {
+        Ok(mew) => Ok(Box::new(mew)),
+        Err(e) => {
+            rfd::MessageDialog::new().set_title("MEW").set_description(&e).set_level(rfd::MessageLevel::Error).show();
+            Err(e.into())
+        }
+    }))
+}
