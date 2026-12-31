@@ -703,7 +703,13 @@ impl Page {
             }
             let checking = self.checking.is_some();
             ui.add_enabled_ui(!checking && self.file.is_some() && !self.busy(), |ui| ui.vertical_centered(|ui| {
-                if button(ui, &t, if checking { "Checking..." } else { "Open Uploaded Pack" }, true).clicked()
+                let name = if checking { "Checking..." } else { "Open Uploaded Pack" };
+                // Buttons are as wide as their text, so spaces stretch this one across the list.
+                let width = |text: &str| ui.painter().layout_no_wrap(text.to_uppercase(), bold(11.5), t.text).size().x;
+                let pad = " ".repeat(((ui.available_width() - 22.0 - width(name)) / 2.0 / width(" ")).max(0.0) as usize);
+                let r = button(ui, &t, &format!("{pad}{name}{pad}"), true);
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), name));
+                if r.clicked()
                     && let Some((path, _)) = &self.file
                 {
                     self.checking = cx.call("CheckPack", json!([file(path), file_name(path)])).map(|r| (path.clone(), r));
@@ -1013,7 +1019,7 @@ fn upload_zone(ui: &mut Ui, t: &Look, chosen: Option<&(PathBuf, String)>) -> Opt
 /// A square button with only an icon; `name` is its tooltip and its accessible name.
 fn icon_button(ui: &mut Ui, t: &Look, glyph: &str, name: &str) -> Response {
     // The button's own text size is too small for a lone icon.
-    let r = button(ui, t, "     ", false).on_hover_text(name);
+    let r = button(ui, t, "    ", false).on_hover_text(name);
     ui.painter().text(r.rect.center() - vec2(0.0, 1.0), Align2::CENTER_CENTER, glyph, FontId::proportional(15.0), t.button_text);
     r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     r
