@@ -6,7 +6,7 @@ mod pages;
 mod settings;
 
 use backend::{Backend, Reply, ready};
-use cx::Cx;
+use cx::{Cx, clear_temp};
 use eframe::egui::{self, viewport::ResizeDirection as Dir, *};
 use egui_phosphor::fill as icon;
 use look::{Appearance, Painter, bold, button, label, spaced};
@@ -398,11 +398,13 @@ fn main() -> eframe::Result {
         centered: true,
         ..Default::default()
     };
-    eframe::run_native("mew-native", options, Box::new(|cc| match Mew::new(&cc.egui_ctx) {
+    let result = eframe::run_native("mew-native", options, Box::new(|cc| match Mew::new(&cc.egui_ctx) {
         Ok(mew) => Ok(Box::new(mew)),
         Err(e) => {
             rfd::MessageDialog::new().set_title("MEW").set_description(&e).set_level(rfd::MessageLevel::Error).show();
             Err(e.into())
         }
-    }))
+    }));
+    clear_temp();
+    result
 }

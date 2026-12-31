@@ -3,7 +3,7 @@ use crate::{backend::*, look::*, settings::Settings};
 use eframe::egui::{self, *};
 use egui_phosphor::fill as icon;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::{path::PathBuf, time::{Duration, Instant}};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -38,13 +38,14 @@ pub struct Cx {
     /// The installed pack the Pack Viewer should open, set when the editor closes.
     pub view_pack: Option<String>,
     popups: Vec<Popup>,
+    restarted: Option<Instant>,
 }
 
 impl Cx {
     pub fn new(ctx: &Context, settings: Settings, appearance: Appearance, look: Look, helper: Backend, page: &'static str) -> Self {
         Self {
             ctx: ctx.clone(), settings, appearance, look, helper, job: Progress::default(), page, entered: true,
-            go: None, events: vec![], confirmed: None, edit: None, view_pack: None, popups: vec![],
+            go: None, events: vec![], confirmed: None, edit: None, view_pack: None, popups: vec![], restarted: None,
         }
     }
 
@@ -89,6 +90,16 @@ impl Cx {
         while let Some(e) = self.helper.event() {
             self.events.push(e);
         }
+        // A helper that stopped by itself is replaced, but one that keeps stopping is not started in a loop.
+        if !self.helper.alive() && self.restarted.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
+            self.restarted = Some(Instant::now());
+            match Backend::start("serve", &self.ctx) {
+                Ok(helper) => self.helper = helper,
+                Err(e) => self.error(e),
+            }
+        }
+        // The answer is taken before the events: they were sent first, so none can be missed.
+        let outcome = ready(&mut self.job.reply);
         while let Some((name, data)) = self.job.backend.as_ref().and_then(Backend::event) {
             if name == "progress" {
                 self.job.update(&data);
@@ -98,8 +109,11 @@ impl Cx {
         }
         let now = self.ctx.input(|i| i.time);
         self.job.finished = None;
-        if let Some(outcome) = ready(&mut self.job.reply) {
-            self.job.backend = None;
+        if let Some(outcome) = outcome {
+            let crashed = self.job.backend.take().is_some_and(|b| !b.alive());
+            if crashed {
+                clear_temp();
+            }
             self.job.done = true;
             self.job.hide_at = Some(now + 4.0);
             let multi = self.job.source == crate::MULTI;
@@ -110,16 +124,22 @@ impl Cx {
                         self.job.completed = self.job.total;
                         self.job.icon = "success".into();
                     }
-                    if multi {
+                    if multi && self.page == crate::MULTI {
                         let warned = self.job.icon == "warning";
                         let (kind, title) = if warned { (Kind::Warning, "Cancelled") } else { (Kind::Success, "All Done!") };
                         self.popup(kind, title, self.job.message.clone());
                     }
                 }
-                Err(e) if self.job.cancelled || e == "cancelled" => self.job.clear(),
                 Err(e) => {
+                    let (cancelled, message) = (self.job.cancelled || e == "cancelled", self.job.message.clone());
+                    let icon = std::mem::take(&mut self.job.icon);
                     self.job.clear();
-                    self.error(e.clone());
+                    if !cancelled {
+                        // The last progress line of a batch says more than its error.
+                        self.error(if multi && !crashed && icon == "error" { message } else { e.clone() });
+                    } else if icon == "warning" && self.page == crate::MULTI {
+                        self.popup(Kind::Warning, "Cancelled", message);
+                    }
                 }
             }
             self.job.finished = Some(outcome);
@@ -128,6 +148,9 @@ impl Cx {
                 self.job.clear();
             } else {
                 self.ctx.request_repaint_after_secs((at - now) as f32);
+                if self.job.fresh(now) {
+                    self.ctx.request_repaint_after_secs((at - now) as f32 - 2.5);
+                }
             }
         }
     }
@@ -214,11 +237,20 @@ impl Progress {
     }
 
     pub fn status(&self) -> String {
+        if self.done && self.icon == "warning" {
+            return self.message.clone();
+        }
         [self.title.as_str(), self.message.as_str()].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(": ")
     }
 
+    /// Just finished: its page still shows the result for a moment.
+    pub fn fresh(&self, now: f64) -> bool {
+        self.hide_at.is_some_and(|at| at - now > 2.5)
+    }
+
+    /// Keeps the source, so a page can tell that a failed job was its own.
     fn clear(&mut self) {
-        *self = Self::default();
+        *self = Self { source: self.source, ..Self::default() };
     }
 
     fn update(&mut self, data: &Value) {
@@ -271,8 +303,14 @@ impl Cx {
             }
         } else {
             self.job.clear();
+            clear_temp();
         }
     }
+}
+
+/// Deletes the half-done work of a stopped helper; the next batch would port the packs left in there.
+pub fn clear_temp() {
+    let _ = std::fs::remove_dir_all(crate::settings::data_dir().join("temp"));
 }
 
 /// A dashed area to drop a file on or click to browse.
