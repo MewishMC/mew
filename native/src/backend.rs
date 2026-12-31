@@ -11,10 +11,11 @@ use std::{
         Arc, Mutex,
         mpsc::{Receiver, Sender, TryRecvError, channel},
     },
+    time::{Duration, Instant},
 };
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const GONE: &str = "MEW's helper stopped unexpectedly.";
+const GONE: &str = "MEW's helper stopped unexpectedly. Please try again.";
 
 pub type Outcome = Result<Value, String>;
 
@@ -50,6 +51,7 @@ pub struct Backend {
     waiting: Waiting,
     events: Receiver<(String, Value)>,
     next: Cell<u64>,
+    heavy: bool,
 }
 
 impl Backend {
@@ -86,7 +88,7 @@ impl Backend {
             *shared.lock().unwrap() = None;
             ctx.request_repaint();
         });
-        Ok(Self { child, waiting, events, next: Cell::new(1) })
+        Ok(Self { child, waiting, events, next: Cell::new(1), heavy: mode == "job" })
     }
 
     pub fn call(&self, method: &str, args: Value) -> Reply {
@@ -101,6 +103,15 @@ impl Backend {
         Reply(rx)
     }
 
+    /// False once the helper has stopped by itself.
+    pub fn alive(&self) -> bool {
+        self.waiting.lock().unwrap().is_some()
+    }
+
+    fn busy(&self) -> bool {
+        self.waiting.lock().unwrap().as_ref().is_some_and(|w| !w.is_empty())
+    }
+
     pub fn event(&self) -> Option<(String, Value)> {
         self.events.try_recv().ok()
     }
@@ -108,6 +119,11 @@ impl Backend {
 
 impl Drop for Backend {
     fn drop(&mut self) {
+        // A save that was just asked for may still be writing its file.
+        let end = Instant::now() + Duration::from_secs(1);
+        while !self.heavy && self.busy() && Instant::now() < end {
+            std::thread::sleep(Duration::from_millis(10));
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
