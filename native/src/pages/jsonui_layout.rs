@@ -101,7 +101,7 @@ fn length(node: &Node, spec: &Value, axis: usize, parent: Known, own: Known, aro
                 let others = around.siblings.iter().enumerate().filter(|(i, s)| *i != around.me && s.visible.get() && !depends(s, axis, "%sm"));
                 n / 100.0 * others.filter_map(|(_, s)| size(s, parent, &ALONE)[axis]).fold(0.0, f64::max)
             }
-            "default" => around.cell[axis].or_else(|| natural(node, axis, parent, own))?,
+            "default" => natural(node, axis, around.cell[axis].or(parent[axis]), own)?,
             _ => return None,
         };
     }
@@ -112,7 +112,7 @@ fn depends(node: &Node, axis: usize, unit: &str) -> bool {
     axis_of(node, "size", axis).and_then(Value::as_str).is_some_and(|s| s.contains(unit))
 }
 
-fn natural(node: &Node, axis: usize, parent: Known, own: Known) -> Option<f64> {
+fn natural(node: &Node, axis: usize, parent: Option<f64>, own: Known) -> Option<f64> {
     match node.kind.as_str() {
         "label" => {
             let (lines, scale) = (lines(node), font_scale(node));
@@ -125,12 +125,15 @@ fn natural(node: &Node, axis: usize, parent: Known, own: Known) -> Option<f64> {
             })
         }
         "stack_panel" if (axis == 1) == vertical(node) => Some(content(node, axis, own, false)),
-        "grid" if node.props.contains_key("size") || !node.children.is_empty() => Some(content(node, axis, own, false)),
+        "grid" => {
+            let cells = content(node, axis, own, false);
+            if cells > 0.0 || node.props.contains_key("grid_item_template") { Some(cells) } else { parent }
+        }
         "scrollbar_box" if axis == 1 => {
             let share = node.thumb.get();
-            Some(if share < 1.0 { (parent[axis]? * share).ceil() } else { parent[axis]? })
+            Some(if share < 1.0 { (parent? * share).ceil() } else { parent? })
         },
-        _ => parent[axis],
+        _ => parent,
     }
 }
 
@@ -156,7 +159,7 @@ fn left_over(node: &Node, own: Known) -> Known {
 /// The room a control's visible children take along one axis: their sum, or the largest.
 fn content(node: &Node, axis: usize, own: Known, largest: bool) -> f64 {
     if node.kind == "label" {
-        return natural(node, axis, [None, None], own).unwrap_or(0.0);
+        return natural(node, axis, None, own).unwrap_or(0.0);
     }
     if node.kind == "grid" {
         let cells: Vec<Known> = node.children.iter().map(|c| size(c, own, &ALONE)).collect();
@@ -180,14 +183,19 @@ fn size(node: &Node, parent: Known, around: &Around) -> Known {
     let default = Value::from("default");
     let spec = |axis| axis_of(node, "size", axis).unwrap_or(&default);
     let mut own: Known = [None, None];
-    let first = if depends(node, 0, "%y") { 1 } else { 0 };
+    // The width of a picture inside can hang on this control's height, so that comes first where it can.
+    let first = if depends(node, 0, "%y") || (depends(node, 0, "%c") && !depends(node, 1, "%x") && !depends(node, 1, "%c")) { 1 } else { 0 };
     for axis in [first, 1 - first] {
         let mut value = length(node, spec(axis), axis, parent, own, around);
         for (key, pick) in [("max_size", f64::min as fn(f64, f64) -> f64), ("min_size", f64::max)] {
             let limit = axis_of(node, key, axis).filter(|s| *s != "default").and_then(|s| length(node, s, axis, parent, own, around));
             value = value.map(|v| limit.map_or(v, |l| pick(v, l)));
         }
-        own[axis] = value.map(|v| v.max(0.0));
+        own[axis] = value;
+        let widest = ["inherit_max_sibling_width", "inherit_max_sibling_height"][axis];
+        if node.props.get(widest) == Some(&Value::Bool(true)) {
+            own[axis] = length(node, &"100%sm".into(), axis, parent, own, around);
+        }
     }
     own
 }

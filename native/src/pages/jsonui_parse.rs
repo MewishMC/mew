@@ -267,7 +267,11 @@ fn apply(op: &str, a: &Value, b: &Value) -> Option<Value> {
         "or" => (truthy(a) || truthy(b)).into(),
         "=" => match numbers {
             Some((x, y)) => x == y,
-            None if a.is_null() || b.is_null() => text_of(a) == text_of(b),
+            // Unknown data equals whatever nothing looks like: empty text, zero or false.
+            None if a.is_null() || b.is_null() => {
+                let other = if a.is_null() { b } else { a };
+                matches!(other, Value::Null | Value::Bool(false)) || other.as_f64() == Some(0.0) || other == ""
+            }
             None => a == b,
         }.into(),
         "<" => numbers.is_some_and(|(x, y)| x < y).into(),
