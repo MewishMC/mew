@@ -439,8 +439,9 @@ impl eframe::App for Mew {
                 self.sidebar(ui);
             });
         });
-        CentralPanel::default().frame(bare.inner_margin(6)).show(ui, |ui| self.content(ui));
+        // Before the page, so the page sees every request to leave it and can free its pictures.
         self.notification(ui.ctx());
+        CentralPanel::default().frame(bare.inner_margin(6)).show(ui, |ui| self.content(ui));
         self.cx.entered = false;
         if let Some(page) = self.cx.go.take().filter(|p| *p != self.cx.page) {
             self.settings.flush(&mut self.cx);
