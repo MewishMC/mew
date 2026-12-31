@@ -591,7 +591,7 @@ impl Page {
         let right = Rect::from_min_max(pos2(pill.right(), shell.top()), pos2(shell.right() - 16.0, shell.top() + 36.0));
         ui.scope_builder(UiBuilder::new().max_rect(right).layout(Layout::right_to_left(Align::Center)), |ui| {
             ui.add_enabled_ui(!self.busy(), |ui| {
-                if button(ui, &t, &format!("{} Make New Manifest", icon::PLUS), true).clicked() {
+                if button(ui, &t, "+ Make New Manifest", true).clicked() {
                     self.template(cx, Item::installed("", "New pack", "New Pack"), "will be created from this manifest");
                 }
             });
@@ -825,7 +825,7 @@ impl Page {
             _ => field(ui, &t, "Min Engine", |ui| text_box(ui, &mut f.engine, "1.12.1")),
         });
         Sides::new().show(ui, |ui| heading(ui, "Modules", 12.3, t.text), |ui| {
-            if button(ui, &t, &format!("{} Add", icon::PLUS), false).clicked() {
+            if button(ui, &t, "+ Add", false).clicked() {
                 regen = Some(Regen::NewModule);
             }
         });
@@ -883,7 +883,7 @@ impl Page {
                     let job = text::LayoutJob::simple(text.as_str().into(), FontId::monospace(11.7), t.text, f32::INFINITY);
                     ui.fonts_mut(|f| f.layout_job(job))
                 };
-                let edit = TextEdit::multiline(&mut self.raw).id(id).layouter(&mut layout).frame(Frame::NONE).margin(vec2(14.0, 11.0));
+                let edit = TextEdit::multiline(&mut self.raw).id(id).layouter(&mut layout).frame(Frame::new().inner_margin(Margin::symmetric(14, 11)));
                 ui.add_sized(ui.available_size(), edit.desired_width(f32::INFINITY)).labelled_by(name);
             });
         });
@@ -1012,7 +1012,9 @@ fn upload_zone(ui: &mut Ui, t: &Look, chosen: Option<&(PathBuf, String)>) -> Opt
 
 /// A square button with only an icon; `name` is its tooltip and its accessible name.
 fn icon_button(ui: &mut Ui, t: &Look, glyph: &str, name: &str) -> Response {
-    let r = button(ui, t, glyph, false).on_hover_text(name);
+    // The button's own text size is too small for a lone icon.
+    let r = button(ui, t, "     ", false).on_hover_text(name);
+    ui.painter().text(r.rect.center() - vec2(0.0, 1.0), Align2::CENTER_CENTER, glyph, FontId::proportional(15.0), t.button_text);
     r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     r
 }
@@ -1053,7 +1055,7 @@ fn preview(ui: &mut Ui, t: &Look, json: &str) {
         ui.painter().rect_filled(rect, CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 }, t.hover);
         ui.painter().hline(rect.x_range(), rect.bottom(), edge);
         spaced(ui, rect.left_center() + vec2(12.0, 0.0), "MANIFEST.JSON PREVIEW", bold(10.8), t.text2, 0.3);
-        ScrollArea::both().id_salt("preview").max_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
+        ScrollArea::both().id_salt("preview").max_height(300.0).min_scrolled_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
             Frame::new().inner_margin(12).show(ui, |ui| ui.add(Label::new(RichText::new(json).monospace().size(11.3).color(t.text2)).extend()));
         });
     });
