@@ -1,4 +1,14 @@
+pub mod animator;
 pub mod appearance;
+pub mod check;
+pub mod colors;
+pub mod editor;
+pub mod exporter;
 pub mod info;
+pub mod jsonui;
+pub mod manifest;
 pub mod porter;
+pub mod recolor;
 pub mod settings;
+pub mod sky;
+pub mod viewer;

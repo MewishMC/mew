@@ -17,8 +17,8 @@ use settings::Settings;
 const NAV: &[(&str, &[(&str, &str)])] = &[
     ("Dashboard", &[(icon::HOUSE, HOME), (icon::CLOCK, "Recent Packs")]),
     ("Tools", &[
-        (icon::PACKAGE, PORTER), (icon::FOLDER_OPEN, MULTI), (icon::PALETTE, CX_EDITOR),
-        (icon::VIDEO_CAMERA, "Animated Inventory"), (icon::CLOUD_SUN, "Sky Converter"), (icon::EYE, "Pack Viewer"),
+        (icon::PACKAGE, PORTER), (icon::FOLDER_OPEN, MULTI), (icon::PALETTE, EDITOR),
+        (icon::VIDEO_CAMERA, ANIMATOR), (icon::CLOUD_SUN, SKY), (icon::EYE, VIEWER),
         (icon::FILE_TEXT, "Manifest"), (icon::CLIPBOARD_TEXT, "Pack Check"),
     ]),
     ("App", &[
@@ -29,7 +29,10 @@ const NAV: &[(&str, &[(&str, &str)])] = &[
 pub const HOME: &str = "Home";
 pub const PORTER: &str = "Pack Porter";
 pub const MULTI: &str = "Multi-Pack Porter";
-pub const CX_EDITOR: &str = "Pack Editor";
+pub const EDITOR: &str = "Pack Editor";
+pub const VIEWER: &str = "Pack Viewer";
+pub const SKY: &str = "Sky Converter";
+pub const ANIMATOR: &str = "Animated Inventory";
 
 struct Mew {
     cx: Cx,
@@ -41,6 +44,13 @@ struct Mew {
     porter: porter::Porter,
     multi: porter::Multi,
     settings: pages::settings::Settings,
+    check: check::Page,
+    manifest: manifest::Page,
+    sky: sky::Page,
+    animator: animator::Page,
+    recolor: recolor::Page,
+    editor: editor::Page,
+    viewer: viewer::Page,
     logo: TextureHandle,
     ball: [TextureHandle; 2],
 }
@@ -124,6 +134,13 @@ impl Mew {
             porter: Default::default(),
             multi: Default::default(),
             settings: Default::default(),
+            check: Default::default(),
+            manifest: Default::default(),
+            sky: Default::default(),
+            animator: Default::default(),
+            recolor: Default::default(),
+            editor: Default::default(),
+            viewer: Default::default(),
             logo: texture(ctx, "logo", include_bytes!("../assets/logo-small.png"), TextureOptions::LINEAR.with_mipmap_mode(Some(TextureFilter::Linear))),
             ball: [
                 texture(ctx, "ball", include_bytes!("../assets/pokeball.png"), TextureOptions::NEAREST),
@@ -235,10 +252,14 @@ impl Mew {
             "Appearance" => appearance::ui(ui, cx),
             "Settings" => self.settings.ui(ui, cx),
             "Contact" => info::contact(ui, cx),
-            page => look::page(ui, 420.0, true, |ui, width| {
-                let t = cx.look;
-                look::card(ui, &t, page, width, |ui| label(ui, "This page is still being moved to the native version.", 13.0, t.muted));
-            }),
+            EDITOR if cx.edit.is_some() => self.editor.ui(ui, cx),
+            EDITOR => self.recolor.ui(ui, cx),
+            ANIMATOR => self.animator.ui(ui, cx),
+            SKY => self.sky.ui(ui, cx),
+            VIEWER => self.viewer.ui(ui, cx),
+            "Manifest" => self.manifest.ui(ui, cx),
+            "Pack Check" => self.check.ui(ui, cx),
+            _ => unreachable!("every page in NAV is listed above"),
         }
     }
 

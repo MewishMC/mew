@@ -1,5 +1,5 @@
 //! Home, Recent Packs, About, Changelog and Contact.
-use crate::{CX_EDITOR, PORTER, Update, backend::*, cx::*, look::*, pages::settings::rule};
+use crate::{EDITOR, PORTER, Update, backend::*, cx::*, look::*, pages::settings::rule};
 use chrono::{Datelike, Local, NaiveDateTime};
 use eframe::egui::*;
 use egui_phosphor::fill as icon;
@@ -62,10 +62,11 @@ impl Home {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 ui.add_space((width - each * 2.0 - 30.0) / 2.0);
-                for (title, body, target) in [
+                for (i, (title, body, target)) in [
                     ("Pack Porter", "Turn Java Edition resource packs into Bedrock Edition fast and easy.", PORTER),
-                    ("Pack Editor", "Edit and recolor texture packs to your liking", CX_EDITOR),
-                ] {
+                    ("Pack Editor", "Edit and recolor texture packs to your liking", EDITOR),
+                ].into_iter().enumerate() {
+                    ui.add_space(if i > 0 { 30.0 } else { 0.0 });
                     let rect = card(ui, &t, title, each, |ui| {
                         ui.set_min_height(44.0);
                         label(ui, body, 13.0, t.muted);
@@ -78,7 +79,6 @@ impl Home {
                     if r.clicked() {
                         cx.go = Some(target);
                     }
-                    ui.add_space(30.0);
                 }
             });
             ui.add_space(10.0);

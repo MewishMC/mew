@@ -33,6 +33,10 @@ pub struct Cx {
     pub go: Option<&'static str>,
     pub events: Vec<(String, Value)>,
     pub confirmed: Option<String>,
+    /// The texture source the Pack Editor should open, set by its pack picker.
+    pub edit: Option<Value>,
+    /// The installed pack the Pack Viewer should open, set when the editor closes.
+    pub view_pack: Option<String>,
     popups: Vec<Popup>,
 }
 
@@ -40,7 +44,7 @@ impl Cx {
     pub fn new(ctx: &Context, settings: Settings, appearance: Appearance, look: Look, helper: Backend, page: &'static str) -> Self {
         Self {
             ctx: ctx.clone(), settings, appearance, look, helper, job: Progress::default(), page, entered: true,
-            go: None, events: vec![], confirmed: None, popups: vec![],
+            go: None, events: vec![], confirmed: None, edit: None, view_pack: None, popups: vec![],
         }
     }
 

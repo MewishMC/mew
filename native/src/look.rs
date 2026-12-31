@@ -110,6 +110,12 @@ pub fn data_uri(uri: &str) -> Option<Vec<u8>> {
     BASE64_STANDARD.decode(uri.split_once(',')?.1).ok()
 }
 
+/// Decodes a data URI's picture, ready to become a texture.
+pub fn decode_image(uri: &str) -> Option<ColorImage> {
+    let img = image::load_from_memory(&data_uri(uri)?).ok()?.into_rgba8();
+    Some(ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], &img))
+}
+
 pub fn to_data_uri(mime: &str, data: &[u8]) -> String {
     format!("data:{mime};base64,{}", BASE64_STANDARD.encode(data))
 }
@@ -488,10 +494,12 @@ pub fn button(ui: &mut Ui, t: &Look, text: &str, main: bool) -> Response {
 /// Joined choice buttons; returns the one clicked.
 pub fn choice<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[(T, &str)]) -> Option<T> {
     let mut picked = None;
-    // Always left to right, also inside a row's right-aligned side.
-    ui.allocate_ui_with_layout(vec2(0.0, 28.0), Layout::left_to_right(Align::Center), |ui| {
+    // A row's right-aligned side fills from the right, so the options go in backwards there.
+    let backwards = ui.layout().prefer_right_to_left();
+    ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 5.0;
-        for (value, text) in options {
+        for i in 0..options.len() {
+            let (value, text) = &options[if backwards { options.len() - 1 - i } else { i }];
             if button(ui, t, text, *value == now).clicked() && *value != now {
                 picked = Some(*value);
             }
