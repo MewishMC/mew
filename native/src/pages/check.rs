@@ -626,8 +626,8 @@ mod tests {
     fn thumbs_are_square_and_small() {
         let mut png = std::io::Cursor::new(vec![]);
         image::RgbaImage::new(200, 120).write_to(&mut png, image::ImageFormat::Png).unwrap();
-        assert_eq!(thumb(png.get_ref(), 52).unwrap().size, [52, 52]);
-        assert_eq!(thumb(png.get_ref(), 500).unwrap().size, [120, 120]);
+        assert_eq!(thumb(png.get_ref(), 52).unwrap().size(), [52, 52]);
+        assert_eq!(thumb(png.get_ref(), 500).unwrap().size(), [120, 120]);
         assert!(thumb(b"not an image", 52).is_none());
     }
 }
