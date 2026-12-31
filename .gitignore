@@ -20,6 +20,11 @@
 !go.work.sum
 !*.mod
 
+!*.rs
+!Cargo.toml
+!Cargo.lock
+!helper.sum
+
 !*.ps1
 !*.bat
 !*.yml
