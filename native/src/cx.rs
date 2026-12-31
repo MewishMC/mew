@@ -10,6 +10,7 @@ pub enum Kind {
     Success,
     Error,
     Warning,
+    Info,
 }
 
 pub struct Popup {
@@ -225,6 +226,7 @@ fn popup_icon(ui: &mut Ui, kind: Kind) {
         Kind::Success => (Color32::from_rgba_unmultiplied(0xa5, 0xdc, 0x86, 77), Color32::from_rgb(0xa5, 0xdc, 0x86)),
         Kind::Error => (Color32::from_rgb(0xf2, 0x74, 0x74), Color32::from_rgb(0xf2, 0x74, 0x74)),
         Kind::Warning => (Color32::from_rgb(0xfa, 0xce, 0xa8), Color32::from_rgb(0xf8, 0xbb, 0x86)),
+        Kind::Info => (Color32::from_rgb(0x9d, 0xe0, 0xf6), Color32::from_rgb(0x3f, 0xc3, 0xee)),
     };
     p.circle_stroke(c, 35.5, Stroke::new(4.0, ring));
     let pen = Stroke::new(4.7, color);
@@ -237,6 +239,10 @@ fn popup_icon(ui: &mut Ui, kind: Kind) {
         Kind::Warning => {
             p.line_segment([c - vec2(0.0, 20.0), c + vec2(0.0, 6.0)], pen);
             p.circle_filled(c + vec2(0.0, 17.0), 3.2, color);
+        }
+        Kind::Info => {
+            p.circle_filled(c - vec2(0.0, 17.0), 3.2, color);
+            p.line_segment([c - vec2(0.0, 6.0), c + vec2(0.0, 20.0)], pen);
         }
     }
 }
