@@ -213,7 +213,7 @@ impl Panel {
         ui.painter().rect_filled(rect, 4, t.button_edge);
         ui.painter().rect_filled(if down { face } else { face.with_max_y(face.max.y - 3.0) }, 2, fill);
         let drop = vec2(0.0, if down { 2.0 } else { 0.0 });
-        ui.painter().text(rect.center() + drop, Align2::CENTER_CENTER, icon::ARROWS_DOWN_UP, FontId::proportional(14.0), t.button_text);
+        ui.painter().text(rect.center() + drop, Align2::CENTER_CENTER, icon::ARROWS_VERTICAL, FontId::proportional(14.0), t.button_text);
         focus_ring(ui, t, rect, 4.0, &r);
         if r.on_hover_text("Swap colors (X)").clicked() {
             self.swap();
@@ -302,7 +302,7 @@ impl Panel {
         let r = press(ui, rect, "swap", "Swap colors (X)");
         let (fill, color) = if r.hovered() { (t.hover3, t.text2) } else { (t.hover, t.muted) };
         ui.painter().rect(rect, 4, fill, Stroke::new(1.0, t.track), StrokeKind::Inside);
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::ARROWS_DOWN_UP, FontId::proportional(12.0), color);
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::ARROWS_VERTICAL, FontId::proportional(12.0), color);
         focus_ring(ui, t, rect, 4.0, &r);
         if r.on_hover_text("Swap colors (X)").clicked() {
             self.swap();
@@ -518,6 +518,7 @@ fn slider(ui: &mut Ui, t: &Look, name: &str, value: f64, max: f64, unit: &str, t
         ui.painter().circle(knob, 5.5, t.accent, Stroke::new(2.0, t.text));
         focus_ring(ui, t, rect, 7.0, &r);
         r.on_hover_cursor(CursorIcon::PointingHand);
+        ui.style_mut().override_font_id = Some(FontId::proportional(10.5));
         let number = ui.add_sized([52.0, 22.0], DragValue::new(&mut new).range(0.0..=max).max_decimals(0));
         number.widget_info(|| WidgetInfo::drag_value(true, new));
         if !unit.is_empty() {
