@@ -3,6 +3,8 @@ pub mod appearance;
 pub mod check;
 pub mod colors;
 pub mod editor;
+pub mod editor_art;
+pub mod editor_px;
 pub mod exporter;
 pub mod info;
 pub mod jsonui;
