@@ -745,10 +745,12 @@ impl Page {
             }
             let src = Source::new(cx.edit.as_ref().unwrap_or(&Value::Null));
             let found = self.sessions.iter().position(|s| s.src.same(&src));
-            let i = found.unwrap_or_else(|| {
-                self.sessions.push(Session::new(src));
-                self.sessions.len() - 1
-            });
+            let i = found.unwrap_or(self.sessions.len());
+            match found {
+                // A resumed upload can be described a little differently.
+                Some(i) => self.sessions[i].src = src,
+                None => self.sessions.push(Session::new(src)),
+            }
             self.sessions[i].reload(cx);
             i
         });
