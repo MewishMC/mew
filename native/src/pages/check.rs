@@ -381,10 +381,11 @@ fn blank(ui: &mut Ui, room: f32, height: f32, body: impl FnOnce(&mut Ui)) {
 }
 
 /// The checked pack's icon, name, facts and verdict.
-fn header(ui: &mut Ui, t: &Look, r: &Value, image: Option<&TextureHandle>) {
+fn header(parent: &mut Ui, t: &Look, r: &Value, image: Option<&TextureHandle>) {
     let good = r["kind"] == "ok" && r["clean"] == true;
     let color = if good { GREEN } else { RED };
     let badge_text = badge(r);
+    let ui = &mut *parent;
     let badge = fit(ui, &badge_text, bold(10.2), color, f32::INFINITY);
     let width = ui.available_width();
     let badge_size = badge.size() + vec2(16.5, 4.5);
@@ -435,6 +436,7 @@ fn header(ui: &mut Ui, t: &Look, r: &Value, image: Option<&TextureHandle>) {
     let mut ui = ui.new_child(UiBuilder::new().max_rect(at));
     chip(&mut ui, badge, vec2(8.25, 2.25), 9, color.gamma_multiply(0.12), Stroke::new(1.0, color.gamma_multiply(0.45)), &badge_text);
     ui.painter().hline(rect.x_range(), rect.bottom() + 13.5, Stroke::new(1.0, t.line));
+    parent.add_space(14.5);
 }
 
 fn issue(ui: &mut Ui, t: &Look, it: &Value) {
@@ -485,6 +487,7 @@ fn issue(ui: &mut Ui, t: &Look, it: &Value) {
                     ui.add_space(5.25);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::splat(3.75);
+                        ui.spacing_mut().interact_size.y = 0.0;
                         for p in paths.iter().filter_map(Value::as_str) {
                             let line = fit(ui, p, FontId::monospace(9.9), t.muted, ui.max_rect().width() - 11.0);
                             chip(ui, line, vec2(5.25, 1.5), 4, t.input, Stroke::NONE, p).on_hover_text(p);
@@ -497,7 +500,7 @@ fn issue(ui: &mut Ui, t: &Look, it: &Value) {
     let rect = card.response.rect;
     let inner = CornerRadius { nw: 5, sw: 5, ne: 8, se: 8 };
     ui.painter().set(back, Shape::Vec(vec![
-        Shape::rect_filled(rect, 8, edge),
+        Shape::rect_filled(rect.with_max_x(rect.left() + 20.0), 8, edge),
         Shape::rect_filled(rect.with_min_x(rect.left() + 3.0), inner, t.hover),
     ]));
 }
