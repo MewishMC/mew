@@ -270,6 +270,11 @@ func buildAnimatedPack(gifBytes []byte, fileName string, frameDuration string, o
 		return "", fmt.Errorf("failed to write flipbook: %v", err)
 	}
 
+	// These include the default overlay, so they go in before the user's own.
+	if err := copyEmbeddedAssets(tempDir); err != nil {
+		return "", fmt.Errorf("failed to copy pack assets: %v", err)
+	}
+
 	overlayDest := filepath.Join(bgDir, "inventory_overlay.png")
 	if useOverlay && len(overlayBytes) > 0 {
 		overlayImg, err := png.Decode(bytes.NewReader(overlayBytes))
@@ -281,22 +286,10 @@ func buildAnimatedPack(gifBytes []byte, fileName string, frameDuration string, o
 		if err := writePNG(overlayDest, resized); err != nil {
 			return "", fmt.Errorf("failed to write overlay: %v", err)
 		}
-	} else {
-		asset, err := animatorAssets.ReadFile("animator_assets/textures/animated_ui/inventory_bg/inventory_overlay.png")
-		if err != nil {
-			return "", fmt.Errorf("failed to load default overlay: %v", err)
-		}
-		if err := os.WriteFile(overlayDest, asset, 0644); err != nil {
-			return "", fmt.Errorf("failed to write default overlay: %v", err)
-		}
 	}
 
 	if err := writePNG(filepath.Join(tempDir, "pack_icon.png"), canvases[len(canvases)-1]); err != nil {
 		return "", fmt.Errorf("failed to write pack icon: %v", err)
-	}
-
-	if err := copyEmbeddedAssets(tempDir); err != nil {
-		return "", fmt.Errorf("failed to copy pack assets: %v", err)
 	}
 
 	if err := writeGlobalVariables(tempDir, frames, frameDuration); err != nil {
@@ -358,6 +351,11 @@ func buildStaticImagePack(imageBytes []byte, fileName string, overlayBytes []byt
 		return "", fmt.Errorf("failed to write flipbook: %v", err)
 	}
 
+	// These include the default overlay, so they go in before the user's own.
+	if err := copyEmbeddedAssets(tempDir); err != nil {
+		return "", fmt.Errorf("failed to copy pack assets: %v", err)
+	}
+
 	overlayDest := filepath.Join(bgDir, "inventory_overlay.png")
 	if useOverlay && len(overlayBytes) > 0 {
 		overlayImg, err := png.Decode(bytes.NewReader(overlayBytes))
@@ -369,22 +367,10 @@ func buildStaticImagePack(imageBytes []byte, fileName string, overlayBytes []byt
 		if err := writePNG(overlayDest, resized); err != nil {
 			return "", fmt.Errorf("failed to write overlay: %v", err)
 		}
-	} else {
-		asset, err := animatorAssets.ReadFile("animator_assets/textures/animated_ui/inventory_bg/inventory_overlay.png")
-		if err != nil {
-			return "", fmt.Errorf("failed to load default overlay: %v", err)
-		}
-		if err := os.WriteFile(overlayDest, asset, 0644); err != nil {
-			return "", fmt.Errorf("failed to write default overlay: %v", err)
-		}
 	}
 
 	if err := writePNG(filepath.Join(tempDir, "pack_icon.png"), canvas); err != nil {
 		return "", fmt.Errorf("failed to write pack icon: %v", err)
-	}
-
-	if err := copyEmbeddedAssets(tempDir); err != nil {
-		return "", fmt.Errorf("failed to copy pack assets: %v", err)
 	}
 
 	if err := writeGlobalVariables(tempDir, 1, "0.06"); err != nil {
