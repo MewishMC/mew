@@ -284,13 +284,17 @@ fn wide_button(ui: &mut Ui, t: &Look, text: &str, width: f32, on: bool, raised: 
         return button_in(ui, t, text, on, 11.25, vec2(9.0, 4.8), Some(width));
     }
     let (fill, edge, color) = if on { (Color32::TRANSPARENT, t.accent, t.accent) } else { (t.input, t.strong, t.muted) };
-    let (rect, r) = ui.allocate_exact_size(vec2(width, 29.0), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(width, 47.5), Sense::click());
     let p = ui.painter();
     p.rect(rect, 4, if r.hovered() && !on { t.hover } else { fill }, Stroke::new(1.0, edge), StrokeKind::Inside);
     if r.has_focus() {
         p.rect_stroke(rect, 4, Stroke::new(2.0, t.accent_light), StrokeKind::Outside);
     }
-    p.text(rect.center(), Align2::CENTER_CENTER, text.to_uppercase(), FontId::proportional(10.8), color);
+    let mut job = text::LayoutJob::simple(text.to_uppercase(), FontId::proportional(10.8), color, width - 24.5);
+    job.halign = Align::Center;
+    job.sections[0].format.extra_letter_spacing = 0.32;
+    let galley = p.layout_job(job);
+    p.galley(pos2(rect.center().x, rect.center().y - galley.size().y / 2.0), galley, color);
     r.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), on, text));
     r.on_hover_cursor(CursorIcon::PointingHand)
 }
@@ -625,7 +629,7 @@ impl Page {
             let body = Rect::from_min_max(ui.cursor().min + vec2(19.0, 15.0), rect.max - vec2(19.0, FOOT + 15.0));
             ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
                 ui.set_clip_rect(ui.clip_rect().intersect(body.expand(4.0)));
-                ui.spacing_mut().item_spacing.y = 8.0;
+                ui.spacing_mut().item_spacing.y = 7.3;
                 match d.tab {
                     Tab::Installed => d.installed_tab(ui, cx),
                     Tab::Cache => d.cache_tab(ui, cx),

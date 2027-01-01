@@ -809,21 +809,21 @@ impl Page {
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
         let small = |ui: &mut Ui, text: &str, main| button_font(ui, &t, text, main, semi(10.5), vec2(8.25, 3.3), None);
         let (glyph, hint) = if self.advanced { (icon::SLIDERS, "Switch to form mode") } else { (icon::CODE, "Switch to raw JSON editor") };
-        if small(ui, &format!("{glyph} Advanced"), self.advanced).on_hover_text(hint).clicked() {
+        if small(ui, &format!("{glyph} \u{2009}Advanced"), self.advanced).on_hover_text(hint).clicked() {
             self.toggle_advanced(cx);
         }
         ui.add_enabled_ui(!self.advanced || !self.raw.is_empty(), |ui| {
-            if small(ui, &format!("{} Regenerate UUIDs", icon::DICE), false).clicked() {
+            if small(ui, &format!("{} \u{2009}Regenerate UUIDs", icon::DICE), false).clicked() {
                 self.regenerate_all(cx);
             }
         });
-        if small(ui, &format!("{} Copy", icon::COPY), false).clicked() {
+        if small(ui, &format!("{} \u{2009}Copy", icon::COPY), false).clicked() {
             self.copy(cx);
         }
         let upload = self.selected.as_ref().is_some_and(|s| s.source == Source::Upload);
         let name = if self.is_new { "Make a Pack" } else if upload { "Export Pack" } else { "Save to Pack" };
         ui.add_enabled_ui(!self.busy(), |ui| {
-            if small(ui, &format!("{} {name}", icon::FLOPPY_DISK), true).clicked() {
+            if small(ui, &format!("{} \u{2009}{name}", icon::FLOPPY_DISK), true).clicked() {
                 self.save(cx);
             }
         });
@@ -839,6 +839,7 @@ impl Page {
         let mut regen = None;
         let f = &mut self.form;
         ui.style_mut().text_styles.insert(TextStyle::Body, FontId::proportional(12.75));
+        ui.add_space(4.3);
         ui.vertical(|ui| field(ui, &t, "Pack Name *", |ui| entry(ui, &mut f.name, "Pack name")));
         ui.vertical(|ui| field(ui, &t, "Description", |ui| {
             ui.add(TextEdit::multiline(&mut f.desc).hint_text("Pack description").font(FontId::proportional(12.75)).desired_rows(2).desired_width(f32::INFINITY).min_size(vec2(0.0, 57.0)).margin(vec2(11.0, 9.5)))
@@ -848,6 +849,8 @@ impl Page {
             1 => field(ui, &t, "Version", |ui| entry(ui, &mut f.version, "1.0.0")),
             _ => field(ui, &t, "Min Engine", |ui| entry(ui, &mut f.engine, "1.12.1")),
         });
+        ui.add_space(5.8);
+        ui.spacing_mut().item_spacing.y = 7.5;
         Sides::new().height(37.0).show(ui, |ui| heading(ui, "Modules", 12.3, t.text), |ui| {
             if button_font(ui, &t, &format!("{} Add", icon::PLUS), false, semi(12.75), vec2(12.75, 6.75), None).clicked() {
                 regen = Some(Regen::NewModule);
@@ -1053,11 +1056,11 @@ fn entry(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
 }
 
 fn field(ui: &mut Ui, t: &Look, name: &str, control: impl FnOnce(&mut Ui) -> Response) {
-    ui.spacing_mut().item_spacing.y = 4.0;
+    ui.spacing_mut().item_spacing.y = 4.5;
     let mut job = text::LayoutJob::default();
     let (name, star) = name.split_once('*').map_or((name, ""), |(n, _)| (n, "*"));
     for (text, color) in [(name, t.text2), (star, t.accent)] {
-        job.append(&text.to_uppercase(), 0.0, TextFormat { font_id: semi(10.8), color, extra_letter_spacing: 0.3, ..Default::default() });
+        job.append(&text.to_uppercase(), 0.0, TextFormat { font_id: semi(10.8), color, extra_letter_spacing: 0.3, line_height: Some(16.2), ..Default::default() });
     }
     let id = ui.add(Label::new(job).extend()).id;
     control(ui).labelled_by(id);
@@ -1081,7 +1084,7 @@ fn uuid_field(ui: &mut Ui, t: &Look, name: &str, uuid: &mut String) -> bool {
 
 fn preview(ui: &mut Ui, t: &Look, json: &str) {
     let edge = Stroke::new(1.0, t.line);
-    ui.add_space(4.0);
+    ui.add_space(6.5);
     Frame::new().stroke(edge).corner_radius(10).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), Sense::hover());

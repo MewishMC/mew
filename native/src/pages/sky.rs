@@ -349,7 +349,7 @@ impl Drawer {
         ScrollArea::vertical().id_salt(self.tab as u8).auto_shrink(false).max_height(room).min_scrolled_height(room).show(ui, |ui| {
             Frame::new().inner_margin(Margin::symmetric(19, 15)).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 7.5;
+                ui.spacing_mut().item_spacing.y = 6.8;
                 match self.tab {
                     Tab::Installed => self.installed_tab(ui, cx),
                     Tab::Cache => self.cache_tab(ui, &t),
@@ -676,7 +676,7 @@ fn wide_button(ui: &mut Ui, t: &Look, text: &str, main: bool, width: f32) -> Res
 }
 
 fn source_tab(ui: &mut Ui, t: &Look, text: &str, on: bool, width: f32) -> Response {
-    let (rect, r) = ui.allocate_exact_size(vec2(width, 31.0), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(width, 49.4), Sense::click());
     let lit = r.hovered() || r.has_focus();
     let (fill, edge, color) = match (on, lit) {
         (true, _) => (Color32::TRANSPARENT, t.accent, t.accent),
@@ -684,7 +684,11 @@ fn source_tab(ui: &mut Ui, t: &Look, text: &str, on: bool, width: f32) -> Respon
         _ => (t.input, t.strong, t.muted),
     };
     ui.painter().rect(rect, 4, fill, Stroke::new(if r.has_focus() { 2.0 } else { 1.0 }, edge), StrokeKind::Inside);
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, text.to_uppercase(), FontId::proportional(10.8), color);
+    let mut job = text::LayoutJob::simple(text.to_uppercase(), FontId::proportional(10.8), color, width - 24.5);
+    job.halign = Align::Center;
+    job.sections[0].format.extra_letter_spacing = 0.32;
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(pos2(rect.center().x, rect.center().y - galley.size().y / 2.0), galley, color);
     r.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, text));
     r.on_hover_cursor(CursorIcon::PointingHand)
 }

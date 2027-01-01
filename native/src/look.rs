@@ -824,7 +824,7 @@ pub fn toggle(ui: &mut Ui, t: &Look, on: bool, name: &str) -> Response {
 }
 
 pub fn text_box(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
-    ui.add(TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(12.0, 8.0)).min_size(vec2(0.0, 35.5)).align(Align2::LEFT_CENTER).font(FontId::proportional(12.0)))
+    ui.add(TextEdit::singleline(text).hint_text(RichText::new(hint).size(12.0)).desired_width(f32::INFINITY).margin(vec2(12.0, 8.0)).min_size(vec2(0.0, 35.5)).align(Align2::LEFT_CENTER).font(FontId::proportional(12.0)))
 }
 
 pub fn bar(ui: &mut Ui, t: &Look, percent: f32) {

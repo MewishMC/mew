@@ -177,7 +177,7 @@ impl Session {
         let edge = Stroke::new(1.0, t.line);
         let pane = |x, y| Frame::new().fill(t.chrome).inner_margin(Margin::symmetric(x, y));
         let mut leave = None;
-        let r = Panel::top("ed-top").frame(pane(15, 8)).show_separator_line(false).show(ui, |ui| leave = self.top(ui, cx));
+        let r = Panel::top("ed-top").frame(pane(15, 0).inner_margin(Margin { left: 15, right: 15, top: 10, bottom: 12 })).show_separator_line(false).show(ui, |ui| leave = self.top(ui, cx));
         ui.painter().hline(r.response.rect.x_range(), r.response.rect.bottom(), edge);
         if !self.docs.is_empty() {
             let r = Panel::top("ed-tabs").frame(pane(12, 5)).show_separator_line(false).show(ui, |ui| self.tabs(ui, cx));
@@ -190,7 +190,7 @@ impl Session {
         self.bottom = self.bottom.clamp(120.0, tall.max(120.0));
         let r = Panel::bottom("ed-textures").frame(Frame::new().fill(t.surface)).exact_size(self.bottom).resizable(false).show_separator_line(false);
         r.show(ui, |ui| self.textures(ui, cx));
-        let r = Panel::top("ed-options").frame(pane(12, 5)).show_separator_line(false).show(ui, |ui| self.options(ui, &t));
+        let r = Panel::top("ed-options").frame(pane(12, 0).inner_margin(Margin { left: 10, right: 12, top: 7, bottom: 10 })).show_separator_line(false).show(ui, |ui| self.options(ui, &t));
         ui.painter().hline(r.response.rect.x_range(), r.response.rect.bottom(), edge);
         let r = Panel::left("ed-layers").frame(Frame::new().fill(t.chrome)).exact_size(176.0).resizable(false).show_separator_line(false);
         let r = r.show(ui, |ui| self.layers(ui, &t));
@@ -404,7 +404,7 @@ impl Session {
     }
 
     fn layers(&mut self, ui: &mut Ui, t: &Look) {
-        let head = Frame::new().inner_margin(Margin::symmetric(9, 5)).show(ui, |ui| Sides::new().show(
+        let head = Frame::new().inner_margin(Margin { left: 7, right: 9, top: 3, bottom: 7 }).show(ui, |ui| Sides::new().show(
             ui,
             |ui| subhead(ui, "Layers", 10.8, t.text2),
             |ui| {
@@ -517,9 +517,9 @@ impl Session {
         if let Some(doc) = self.doc() {
             let dirty = doc.dirty();
             if let Some(art) = &mut doc.art {
-                parts.push((format!("{} × {}px", art.w(), art.h()), t.muted));
+                parts.push((format!("{} × {}px", art.w(), art.h()), t.dim));
                 if doc.tex.size > 0 {
-                    parts.push((format!("{:.1} KB", doc.tex.size as f64 / 1024.0), t.muted));
+                    parts.push((format!("{:.1} KB", doc.tex.size as f64 / 1024.0), t.dim));
                 }
                 parts.push((art.layer().name.clone(), t.text2));
                 if art.now.sel.is_some() {
@@ -531,7 +531,7 @@ impl Session {
             }
         }
         if parts.is_empty() {
-            parts.push(("no image".into(), t.muted));
+            parts.push(("no image".into(), t.dim));
         }
         if floating {
             parts.push(("pasted — drag to move, corners to resize, Enter confirms, Esc cancels".into(), t.accent_light));
@@ -558,7 +558,7 @@ impl Session {
         line(ui, grip.bottom());
 
         let mut refilter = false;
-        let row = Frame::new().inner_margin(Margin::symmetric(9, 11)).show(ui, |ui| Sides::new().show(
+        let row = Frame::new().inner_margin(Margin { left: 7, right: 12, top: 15, bottom: 14 }).show(ui, |ui| Sides::new().show(
             ui,
             |ui| heading(ui, "Textures", 11.2, t.text2),
             |ui| {
@@ -591,8 +591,8 @@ impl Session {
             }));
             line(ui, row.response.rect.bottom());
         }
-        let row = Frame::new().inner_margin(Margin::symmetric(8, 8)).show(ui, |ui| ui.horizontal(|ui| {
-            ui.spacing_mut().interact_size.y = 28.0;
+        let row = Frame::new().inner_margin(Margin::symmetric(8, 6)).show(ui, |ui| ui.horizontal(|ui| {
+            ui.spacing_mut().interact_size.y = 30.0;
             ui.label(RichText::new(icon::FOLDER).size(11.0).color(t.muted));
             let name = |f: &Option<String>| f.as_ref().map_or("All".to_owned(), |f| if f.is_empty() { "root".into() } else { f.replacen("textures/", "", 1) });
             let list = ComboBox::from_id_salt("ed-folder").width(ui.available_width() - 4.0).height(320.0).selected_text(RichText::new(name(&self.folder)).size(10.8));
@@ -654,7 +654,7 @@ impl Session {
                     }
                     None => _ = ui.painter().rect_filled(pic, 6, t.button),
                 }
-                let mut job = text::LayoutJob::simple(tex.name.clone(), FontId::proportional(8.6), t.muted, cell.x - 5.0);
+                let mut job = text::LayoutJob::simple(tex.name.clone(), FontId::proportional(8.25), t.muted, cell.x - 5.0);
                 job.wrap = text::TextWrapping::truncate_at_width(cell.x - 5.0);
                 let name = ui.painter().layout_job(job);
                 ui.painter().galley(pos2(rect.center().x - name.size().x / 2.0, pic.bottom() + 4.0), name, t.muted);
@@ -691,9 +691,9 @@ impl Session {
         if self.doc().is_none() {
             let p = ui.painter();
             p.text(room.center() - vec2(0.0, 18.0), Align2::CENTER_CENTER, icon::IMAGE, FontId::proportional(36.0), t.muted);
-            let mut job = text::LayoutJob::simple("Select a texture on the right, or pick an open tab at the bottom.".into(), FontId::proportional(12.7), t.muted, room.width() - 20.0);
+            let mut job = text::LayoutJob::simple("Select a texture on the right, or pick an open tab at the bottom.".into(), FontId::proportional(12.7), t.dim, room.width() - 20.0);
             job.halign = Align::Center;
-            p.galley(pos2(room.center().x, room.center().y + 11.0), p.layout_job(job), t.muted);
+            p.galley(pos2(room.center().x, room.center().y + 11.0), p.layout_job(job), t.dim);
             return;
         }
         let Some(art) = self.art() else {

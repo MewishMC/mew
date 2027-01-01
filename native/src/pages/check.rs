@@ -482,13 +482,13 @@ fn issue(ui: &mut Ui, t: &Look, it: &Value) {
                 }
                 let paths = items(&it["paths"]);
                 if !paths.is_empty() {
-                    ui.add_space(4.5);
+                    ui.add_space(8.3);
+                    ui.spacing_mut().interact_size.y = 0.0;
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::splat(3.75);
-                        ui.spacing_mut().interact_size.y = 0.0;
                         for p in paths.iter().filter_map(Value::as_str) {
                             let line = fit(ui, p, FontId::monospace(9.9), t.dim, ui.max_rect().width() - 11.0);
-                            chip(ui, line, vec2(5.25, 0.75), 4, t.input, Stroke::NONE, p).on_hover_text(p);
+                            chip(ui, line, vec2(5.25, 1.35), 4, t.input, Stroke::NONE, p).on_hover_text(p);
                         }
                     });
                 }

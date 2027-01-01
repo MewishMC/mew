@@ -463,7 +463,7 @@ impl Page {
                 let top = ui.cursor().top();
                 let id = ui.scope_id().with("below");
                 let below = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
-                let tall = (height - (top - ui.min_rect().top()) - below - 4.0).clamp(264.0, 400.0);
+                let tall = (height - (top - ui.min_rect().top()) - below - 4.0).clamp(252.0, 400.0);
                 let (rect, _) = ui.allocate_exact_size(vec2(width, tall), Sense::hover());
                 // In its own Ui, so what lies over the view does not move the controls below it.
                 self.view(&mut ui.new_child(UiBuilder::new().max_rect(rect)), rect, cx);
@@ -799,6 +799,7 @@ impl Page {
             (choice_button(icon::SLIDERS, o.tuning[1], tune), Act::Tune(1)),
         ];
         let used = ui.push_id("wear", |ui| flow(ui, &t, &parts)).inner;
+        ui.add_space(5.8);
         let held = ui.push_id("hold", |ui| flow(ui, &t, &hands)).inner;
         for (act, value) in used.into_iter().chain(held) {
             self.act(act, value, ui, cx);

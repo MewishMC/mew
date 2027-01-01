@@ -165,7 +165,7 @@ impl Items {
             let rect = cell(i);
             ui.painter().rect(rect, 6, t.surface, Stroke::new(2.0, t.ring), StrokeKind::Outside);
             let art = picture(ui, rect, Some(texture));
-            caption(ui, &t, rect, &title_case(name), t.muted);
+            caption(ui, &t, rect, &title_case(name), t.dim);
             let hot = ui.rect_contains_pointer(rect);
             for (at, glyph, color, what) in [
                 (art.right_top(), CROSS, Color32::from_rgb(0xe7, 0x4c, 0x3c), "Remove"),
@@ -188,8 +188,8 @@ impl Items {
         r.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Add Item"));
         let hot = r.hovered() || r.has_focus();
         ui.painter().rect(rect, 6, t.surface, Stroke::new(2.0, if hot { t.accent } else { t.ring }), StrokeKind::Outside);
-        ui.painter().text(rect.center() - vec2(0.0, 8.0), Align2::CENTER_CENTER, icon::PLUS, FontId::proportional(16.0), t.muted);
-        caption(ui, &t, rect, "Add Item", t.muted);
+        ui.painter().text(rect.center() - vec2(0.0, 16.0), Align2::CENTER_CENTER, icon::PLUS, FontId::proportional(16.0), t.muted);
+        caption(ui, &t, rect.translate(vec2(0.0, -21.0)), "Add Item", t.dim);
 
         if r.clicked() {
             let asked = self.place.read(cx, "GetPackItemTextureNames", &[]);
@@ -249,7 +249,7 @@ impl Items {
                                     self.place.read(cx, "GetPackItemTexture", &[name]).map_or(Thumb::Missing, Thumb::Asked)
                                 });
                                 picture(ui, rect, if let Thumb::Ready(h) = thumb { Some(h) } else { None });
-                                caption(ui, &t, rect, &title_case(name), t.muted);
+                                caption(ui, &t, rect, &title_case(name), t.dim);
                                 if used {
                                     ui.painter().rect_filled(rect, 8, t.body.gamma_multiply(0.6));
                                     let at = rect.right_top() + vec2(-9.0, 9.0);
@@ -339,7 +339,7 @@ fn caption(ui: &Ui, t: &Look, cell: Rect, text: &str, color: Color32) {
     job.wrap = text::TextWrapping::truncate_at_width(cell.width() - 6.0);
     let galley = ui.painter().layout_job(job);
     let at = pos2(cell.center().x - galley.size().x / 2.0, cell.bottom() - 6.0 - galley.size().y);
-    ui.painter().galley(at, galley, t.muted);
+    ui.painter().galley(at, galley, color);
 }
 
 #[cfg(test)]
