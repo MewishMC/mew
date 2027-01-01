@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -16,6 +17,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/google/uuid"
 	"github.com/swim-services/swim_porter/cubemap"
@@ -44,31 +46,35 @@ func equirectToCubemap(src image.Image, faceSize int) [6]*image.RGBA {
 	srcH := bounds.Dy()
 
 	var faces [6]*image.RGBA
+	var wg sync.WaitGroup
 	for fi, face := range skyFaces {
 		faceImg := image.NewRGBA(image.Rect(0, 0, faceSize, faceSize))
-		for y := 0; y < faceSize; y++ {
-			for x := 0; x < faceSize; x++ {
-				s := (2*float64(x)+1)/float64(faceSize) - 1
-				t := (2*float64(y)+1)/float64(faceSize) - 1
-
-				dx, dy, dz := face.dirFn(s, t)
-				norm := math.Sqrt(dx*dx + dy*dy + dz*dz)
-				dx /= norm
-				dy /= norm
-				dz /= norm
-
-				lon := math.Atan2(dx, dz)
-				lat := math.Asin(clamp(dy, -1, 1))
-
-				u := (lon/math.Pi + 1) / 2 * float64(srcW)
-				v := (0.5 - lat/math.Pi) * float64(srcH)
-
-				r, g, b, a := sampleBilinear(src, bounds, u, v)
-				faceImg.SetRGBA(x, y, color.RGBA{r, g, b, a})
-			}
-		}
 		faces[fi] = faceImg
+		wg.Go(func() {
+			for y := 0; y < faceSize; y++ {
+				for x := 0; x < faceSize; x++ {
+					s := (2*float64(x)+1)/float64(faceSize) - 1
+					t := (2*float64(y)+1)/float64(faceSize) - 1
+
+					dx, dy, dz := face.dirFn(s, t)
+					norm := math.Sqrt(dx*dx + dy*dy + dz*dz)
+					dx /= norm
+					dy /= norm
+					dz /= norm
+
+					lon := math.Atan2(dx, dz)
+					lat := math.Asin(clamp(dy, -1, 1))
+
+					u := (lon/math.Pi + 1) / 2 * float64(srcW)
+					v := (0.5 - lat/math.Pi) * float64(srcH)
+
+					r, g, b, a := sampleBilinear(src, bounds, u, v)
+					faceImg.SetRGBA(x, y, color.RGBA{r, g, b, a})
+				}
+			}
+		})
 	}
+	wg.Wait()
 	return faces
 }
 
@@ -239,13 +245,13 @@ func buildSkyPack(imageBytes []byte, fileName string, faceSize int, outDir, mani
 		faces[4] = rotateSquareRGBA(faces[4], 270)
 		faces[5] = rotateSquareRGBA(faces[5], 90)
 	}
-	for i, faceImg := range faces {
+	pngs, err := encodeFaces(faces)
+	if err != nil {
+		return "", err
+	}
+	for i, data := range pngs {
 		name := skyFaces[i].name + ".png"
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, faceImg); err != nil {
-			return "", fmt.Errorf("failed to encode face %d: %v", i, err)
-		}
-		if err := os.WriteFile(filepath.Join(cubemapDir, name), buf.Bytes(), 0644); err != nil {
+		if err := os.WriteFile(filepath.Join(cubemapDir, name), data, 0644); err != nil {
 			return "", fmt.Errorf("failed to write face %s: %v", name, err)
 		}
 	}
@@ -591,16 +597,24 @@ func extractPresetSkyboxes(javaBytes []byte, presets []string) ([]skyboxImage, e
 }
 
 func buildSkyCubemapPngs(sky image.Image) ([6][]byte, error) {
-	faces := cubemap.BuildCubemap(sky)
-	var out [6][]byte
+	return encodeFaces(cubemap.BuildCubemap(sky))
+}
+
+// encodeFaces turns the six faces into PNGs, all at once because encoding is the slow part.
+func encodeFaces[T image.Image](faces [6]T) (out [6][]byte, err error) {
+	var wg sync.WaitGroup
+	var errs [6]error
 	for i, face := range faces {
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, face); err != nil {
-			return out, fmt.Errorf("failed to encode sky face %d: %v", i, err)
-		}
-		out[i] = buf.Bytes()
+		wg.Go(func() {
+			var buf bytes.Buffer
+			if e := png.Encode(&buf, face); e != nil {
+				errs[i] = fmt.Errorf("failed to encode sky face %d: %v", i, e)
+			}
+			out[i] = buf.Bytes()
+		})
 	}
-	return out, nil
+	wg.Wait()
+	return out, errors.Join(errs[:]...)
 }
 
 func addSkySubpacks(portOut []byte, skies []skyboxImage) ([]byte, error) {
