@@ -5,8 +5,8 @@
 //	{"id":1,"method":"PortPack","args":[{"$file":"C:\\pack.zip"},"pack.zip"]}
 //
 // and writes {"id":1,"value":...} or {"id":1,"error":"..."} plus MEW's events on stdout. It exits when
-// stdin closes, so it never outlives the window. "serve" is the app's long-lived helper; "job" skips
-// Discord and prefetching, for one heavy task whose memory should go back to Windows afterwards.
+// stdin closes, so it never outlives the window. The window starts it when a call needs it and ends it after a
+// quiet moment; the everyday calls and Discord are in the window itself.
 package main
 
 import (
@@ -34,13 +34,8 @@ func main() {
 	os.Stdout = os.Stderr
 
 	app := NewApp(false)
-	if len(os.Args) == 2 && os.Args[1] == "serve" {
-		app.startup(context.Background())
-		defer app.shutdown(context.Background())
-	} else {
-		app.ctx = context.Background()
-		app.GetSettings()
-	}
+	app.ctx = context.Background()
+	app.GetSettings()
 
 	in := bufio.NewReader(os.Stdin)
 	for {
@@ -71,6 +66,11 @@ func invoke(app *App, c call) (value interface{}, err error) {
 			err = fmt.Errorf("%s crashed: %v", c.Method, p)
 		}
 	}()
+	if c.Method == "Startup" {
+		app.pruneStaleSessions()
+		app.prefetchVanillaRenderAssets()
+		return nil, nil
+	}
 	if c.Method == "StartUpdate" {
 		// It would replace this helper with a release of the Wails app.
 		return nil, errors.New("the native version cannot update itself yet; get new builds from GitHub")

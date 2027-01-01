@@ -1,12 +1,14 @@
 #![windows_subsystem = "windows"]
 mod backend;
 mod cx;
+mod discord;
 mod icon;
+mod local;
 mod look;
 mod pages;
 mod settings;
 
-use backend::{Backend, Reply, ready};
+use backend::{Reply, ready};
 use cx::{Cx, clear_temp};
 use eframe::egui::{self, viewport::ResizeDirection as Dir, *};
 use look::{Appearance, Painter, bold, button, semi, spaced};
@@ -172,16 +174,17 @@ impl Mew {
     fn new(ctx: &Context) -> Result<Self, String> {
         // The current app has no page zoom either.
         ctx.options_mut(|o| o.zoom_with_keyboard = false);
-        let helper = Backend::start("serve", ctx)?;
         let (settings, loaded) = Settings::load(settings::data_dir().join("Settings").join("settings.json"));
         let appearance = Appearance::load();
         let mut painter = Painter::default();
         let look = painter.look(ctx, settings.text("theme") != "light", &appearance);
-        let mut cx = Cx::new(ctx, settings, appearance, look, helper, HOME);
+        let mut cx = Cx::new(ctx, settings, appearance, look, HOME);
         if let Err(e) = loaded {
             cx.error(format!("Your settings could not be read, so defaults are shown: {e}"));
         }
         cx.discord("Browsing MEW", "Minecraft Bedrock Texture Pack Manager");
+        // Clears old editor sessions and fetches the 3D view's vanilla textures; quick once they are there.
+        drop(cx.call("Startup", json!([])));
         let update = Update { asked: cx.call("CheckForUpdate", json!([])), asked_version: cx.call("GetVersion", json!([])), ..Default::default() };
         Ok(Self {
             cx,

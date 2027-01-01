@@ -378,12 +378,25 @@ pub fn want_fonts(text: &str) {
     }
 }
 
+/// The same for every text in an answer, apart from pictures.
+pub fn want_fonts_in(v: &Value) {
+    match v {
+        Value::String(s) => want_fonts(s),
+        Value::Array(a) => a.iter().for_each(want_fonts_in),
+        Value::Object(o) => o.values().for_each(want_fonts_in),
+        _ => {}
+    }
+}
+
 /// Owns the fonts and textures behind a Look, and rebuilds only what changed.
 #[derive(Default)]
 pub struct Painter {
     fonts: Option<(String, String, u8)>,
+    /// The decoded picture, kept only while its blur is being changed.
     source: Option<image::RgbImage>,
     source_uri: String,
+    /// The picture cannot be read, so it is not tried again on every frame.
+    broken: bool,
     blur: Option<f32>,
     backdrop: Option<TextureHandle>,
     glass: Option<TextureHandle>,
@@ -398,8 +411,15 @@ impl Painter {
         }
         if self.source_uri != a.backdrop {
             self.source_uri = a.backdrop.clone();
+            (self.source, self.broken, self.blur, self.backdrop, self.glass) = (None, false, None, None, None);
+        }
+        if self.broken || a.backdrop.is_empty() || self.blur == Some(a.blur) && (self.glass.is_some() || !a.glass) {
+            if !ctx.input(|i| i.pointer.any_down()) {
+                self.source = None;
+            }
+        } else if self.source.is_none() {
             self.source = data_uri(&a.backdrop).and_then(|d| image::load_from_memory(&d).ok()).map(|i| i.into_rgb8());
-            (self.blur, self.backdrop, self.glass) = (None, None, None);
+            self.broken = self.source.is_none();
         }
         if let Some(img) = &self.source {
             let upload = |name: &str, blur: f32| {

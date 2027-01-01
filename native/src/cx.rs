@@ -2,7 +2,7 @@
 use crate::{icon, backend::*, look::*, settings::Settings};
 use eframe::egui::{self, *};
 use serde_json::{Value, json};
-use std::{path::PathBuf, time::{Duration, Instant}};
+use std::{path::PathBuf, sync::mpsc::Sender};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -27,7 +27,8 @@ pub struct Cx {
     pub settings: Settings,
     pub appearance: Appearance,
     pub look: Look,
-    pub helper: Backend,
+    pub helper: Helper,
+    discord: Sender<(String, String)>,
     pub job: Progress,
     pub page: &'static str,
     /// True for the first frame after switching pages.
@@ -40,14 +41,13 @@ pub struct Cx {
     /// The installed pack the Pack Viewer should open, set when the editor closes.
     pub view_pack: Option<String>,
     popups: Vec<Popup>,
-    restarted: Option<Instant>,
 }
 
 impl Cx {
-    pub fn new(ctx: &Context, settings: Settings, appearance: Appearance, look: Look, helper: Backend, page: &'static str) -> Self {
+    pub fn new(ctx: &Context, settings: Settings, appearance: Appearance, look: Look, page: &'static str) -> Self {
         Self {
-            ctx: ctx.clone(), settings, appearance, look, helper, job: Progress::default(), page, entered: true,
-            go: None, events: vec![], confirmed: None, edit: None, view_pack: None, popups: vec![], restarted: None,
+            ctx: ctx.clone(), settings, appearance, look, helper: Helper::new(ctx), discord: crate::discord::start(), job: Progress::default(), page, entered: true,
+            go: None, events: vec![], confirmed: None, edit: None, view_pack: None, popups: vec![],
         }
     }
 
@@ -76,8 +76,7 @@ impl Cx {
 
     pub fn save(&mut self, changes: &[(&str, Value)]) {
         match self.settings.set(changes) {
-            // The helper keeps its own copy, so it has to read the file again.
-            Ok(()) => drop(self.helper.call("GetSettings", json!([]))),
+            Ok(()) => self.helper.settings_changed(),
             Err(e) => self.error(format!("Your settings could not be saved: {e}")),
         }
     }
@@ -89,23 +88,12 @@ impl Cx {
     }
 
     pub fn discord(&self, details: &str, state: &str) {
-        drop(self.helper.call("SetDiscordActivity", json!([details, state])));
+        let _ = self.discord.send((details.into(), state.into()));
     }
 
     /// Collects events and finishes the job. Runs once per frame, before the page.
     pub fn tick(&mut self) {
-        self.events.clear();
-        while let Some(e) = self.helper.event() {
-            self.events.push(e);
-        }
-        // A helper that stopped by itself is replaced, but one that keeps stopping is not started in a loop.
-        if !self.helper.alive() && self.restarted.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
-            self.restarted = Some(Instant::now());
-            match Backend::start("serve", &self.ctx) {
-                Ok(helper) => self.helper = helper,
-                Err(e) => self.error(e),
-            }
-        }
+        self.events = self.helper.tick();
         // The answer is taken before the events: they were sent first, so none can be missed.
         let outcome = ready(&mut self.job.reply);
         while let Some((name, data)) = self.job.backend.as_ref().and_then(Backend::event) {

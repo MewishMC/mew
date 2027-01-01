@@ -318,6 +318,8 @@ pub struct Page {
 
 impl Page {
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut Cx) {
+        // A skin that is only being tried on is kept by the helper.
+        cx.helper.hold.set(self.open.as_ref().is_some_and(|o| o.previewing));
         if cx.entered {
             self.list.reload(cx);
             self.asked_debug = cx.call("IsDebug", json!([]));

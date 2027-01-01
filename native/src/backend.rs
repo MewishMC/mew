@@ -1,8 +1,9 @@
 //! Talks to mew-helper.exe, which runs MEW's Go code. Dropping a Backend ends its helper.
+//! `Helper` is what pages use: it answers the everyday calls itself and starts mew-helper.exe only for the others.
 use eframe::egui::Context;
 use serde_json::{Value, json};
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     io::{BufRead, BufReader, Write},
     os::windows::process::CommandExt,
@@ -29,6 +30,74 @@ impl Reply {
             Err(TryRecvError::Empty) => None,
             Err(TryRecvError::Disconnected) => Some(Err(GONE.into())),
         }
+    }
+}
+
+/// The everyday calls stay in this process; the rest go to a helper that ends after a quiet moment.
+pub struct Helper {
+    ctx: Context,
+    go: RefCell<Option<Backend>>,
+    used: Cell<Instant>,
+    /// Set every frame by a page whose work lives in the helper's memory, so it has to stay.
+    pub hold: Cell<bool>,
+}
+
+impl Helper {
+    /// Long enough to click through a few things without starting it again.
+    const QUIET: Duration = Duration::from_secs(6);
+
+    pub fn new(ctx: &Context) -> Self {
+        Self { ctx: ctx.clone(), go: RefCell::new(None), used: Cell::new(Instant::now()), hold: Cell::new(false) }
+    }
+
+    pub fn call(&self, method: &str, args: Value) -> Reply {
+        if let Some(answer) = crate::local::find(method) {
+            let ((tx, rx), ctx) = (channel(), self.ctx.clone());
+            std::thread::spawn(move || {
+                let outcome = answer(args.as_array().map_or(&[], Vec::as_slice));
+                if let Ok(v) = &outcome {
+                    crate::look::want_fonts_in(v);
+                }
+                let _ = tx.send(outcome);
+                ctx.request_repaint();
+            });
+            return Reply(rx);
+        }
+        self.used.set(Instant::now());
+        let mut go = self.go.borrow_mut();
+        if !go.as_ref().is_some_and(Backend::alive) {
+            match Backend::start("serve", &self.ctx) {
+                Ok(started) => *go = Some(started),
+                Err(e) => {
+                    let (tx, rx) = channel();
+                    let _ = tx.send(Err(e));
+                    return Reply(rx);
+                }
+            }
+        }
+        go.as_ref().unwrap().call(method, args)
+    }
+
+    /// A running helper keeps its own copy of the settings; one that starts later reads the file anyway.
+    pub fn settings_changed(&self) {
+        if let Some(go) = self.go.borrow().as_ref() {
+            drop(go.call("GetSettings", json!([])));
+        }
+    }
+
+    /// Hands over what the helper reported, and ends it once it has been quiet. Runs once per frame.
+    pub fn tick(&self) -> Vec<(String, Value)> {
+        let mut go = self.go.borrow_mut();
+        let Some(running) = go.as_ref() else { return vec![] };
+        let events = std::iter::from_fn(|| running.event()).collect();
+        if self.hold.take() || running.busy() {
+            self.used.set(Instant::now());
+        }
+        match Self::QUIET.checked_sub(self.used.get().elapsed()) {
+            Some(left) => self.ctx.request_repaint_after(left + Duration::from_millis(20)),
+            None => *go = None,
+        }
+        events
     }
 }
 
