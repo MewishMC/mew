@@ -233,6 +233,7 @@ impl Panel {
         let frame = Frame::new().fill(t.surface).stroke(Stroke::new(1.0, t.track)).corner_radius(12).inner_margin(Margin::symmetric(18, 15));
         let modal = Modal::new(ui.scope_id().with("picker")).backdrop_color(Color32::from_black_alpha(128)).frame(frame);
         let modal = modal.show(&ctx, |ui| {
+            t.glass_behind(ui, 12);
             ui.set_width(362.0);
             // The browser version runs off a short window; this one scrolls.
             let room = ctx.content_rect().height() - 52.0;

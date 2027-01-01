@@ -113,6 +113,7 @@ pub fn dialog(ui: &Ui, t: &Look, id: &str, width: f32, title: &str, body: impl F
     let mut close = false;
     let width = width.min(ui.ctx().content_rect().width() * 0.9);
     let modal = Modal::new(Id::unique(id)).backdrop_color(Color32::from_black_alpha(178)).frame(frame).show(ui.ctx(), |ui| {
+        t.glass_behind(ui, 14);
         ui.set_width(width);
         ui.spacing_mut().item_spacing.y = 0.0;
         let (head, _) = ui.allocate_exact_size(vec2(width, 57.0), Sense::hover());

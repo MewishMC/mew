@@ -44,6 +44,7 @@ fn dialog_frame(t: &Look) -> Frame {
 fn dialog<R>(cx: &Cx, name: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> ModalResponse<R> {
     let modal = Modal::new(Id::unique(name.to_owned())).backdrop_color(Color32::from_black_alpha(128)).frame(dialog_frame(&cx.look));
     modal.show(&cx.ctx, |ui| {
+        cx.look.glass_behind(ui, 12);
         ui.set_width(width);
         ui.spacing_mut().item_spacing.y = 11.0;
         body(ui)
@@ -172,6 +173,7 @@ impl Session {
         self.next_drop(cx);
         ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
         let whole = ui.max_rect();
+        t.blur_at(ui, whole);
         let edge = Stroke::new(1.0, t.line);
         let pane = |x, y| Frame::new().fill(t.chrome).inner_margin(Margin::symmetric(x, y));
         let mut leave = None;

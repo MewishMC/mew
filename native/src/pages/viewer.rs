@@ -442,6 +442,7 @@ impl Page {
         let frame = Frame::new().fill(t.surface).stroke(Stroke::new(2.0, t.ring)).corner_radius(6).inner_margin(15);
         let mut close = false;
         let modal = Modal::new(Id::unique("viewer")).backdrop_color(Color32::from_black_alpha(153)).frame(frame).show(ui.ctx(), |ui| {
+            t.glass_behind(ui, 6);
             ui.set_width(width);
             ui.spacing_mut().item_spacing.y = 11.0;
             if wide {
@@ -465,7 +466,9 @@ impl Page {
                 // In its own Ui, so what lies over the view does not move the controls below it.
                 self.view(&mut ui.new_child(UiBuilder::new().max_rect(rect)), rect, cx);
                 // The 3D view has square corners; this covers them.
-                ui.painter().rect_stroke(rect, 10, Stroke::new(4.3, t.surface), StrokeKind::Outside);
+                if !t.is_glass() {
+                    ui.painter().rect_stroke(rect, 10, Stroke::new(4.3, t.surface), StrokeKind::Outside);
+                }
                 self.controls(ui, cx);
                 self.open.as_mut().unwrap().items.ui(ui, cx);
                 let used = ui.min_rect().bottom() - rect.bottom();

@@ -218,7 +218,8 @@ impl Mew {
         }
         let p = ui.painter();
         let edge = Stroke::new(2.0, t.accent_dark);
-        p.rect_filled(bar, 0, t.accent);
+        t.blur_at(ui, bar);
+        p.rect_filled(bar, 0, t.bar()[0]);
         p.hline(bar.x_range(), bar.bottom() - 1.0, edge);
         let ball = Rect::from_min_size(bar.min + vec2(4.0, 2.0), Vec2::splat(28.0));
         p.image(self.ball[t.dark as usize].id(), ball, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);

@@ -240,6 +240,7 @@ impl Page {
         let t = cx.look;
         let frame = Frame::new().fill(t.surface).stroke(Stroke::new(2.0, t.ring)).corner_radius(8).inner_margin(22);
         Modal::new(Id::unique("recolor-checking")).frame(frame).show(&cx.ctx, |ui| {
+            t.glass_behind(ui, 8);
             ui.set_width(360.0);
             ui.vertical_centered(|ui| {
                 heading(ui, "Checking", 20.0, t.text);

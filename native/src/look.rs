@@ -214,10 +214,11 @@ impl Look {
         }
     }
 
-    fn apply(&self, ctx: &Context) {
+    /// `menu` fills drop-downs, which stay solid because they open over text.
+    fn apply(&self, ctx: &Context, menu: Color32) {
         let mut v = if self.dark { Visuals::dark() } else { Visuals::light() };
         v.panel_fill = self.body;
-        v.window_fill = self.surface;
+        v.window_fill = menu;
         v.window_stroke = Stroke::new(2.0, self.ring);
         v.extreme_bg_color = self.input;
         v.text_edit_bg_color = Some(self.input);
@@ -309,10 +310,42 @@ impl Look {
             shapes.extend([Shape::rect_filled(rect, radius, self.surface), ring]);
             return Shape::Vec(shapes);
         };
-        let fill = if self.dark { Color32::from_rgb(12, 12, 14) } else { Color32::WHITE }.gamma_multiply(1.0 - g.clear / 100.0);
-        let image = epaint::RectShape::filled(rect, radius, Color32::WHITE).with_texture(g.image, cover(g.size, self.screen, rect));
-        shapes.extend([image.into(), Shape::rect_filled(rect, radius, fill), ring]);
+        shapes.extend([self.pane(&g, rect, radius), ring]);
         Shape::Vec(shapes)
+    }
+
+    fn pane(&self, g: &Glass, rect: Rect, radius: CornerRadius) -> Shape {
+        let fill = if self.dark { Color32::from_rgb(12, 12, 14) } else { Color32::WHITE }.gamma_multiply(1.0 - g.clear / 100.0);
+        Shape::Vec(vec![self.blurred(g, rect, radius), Shape::rect_filled(rect, radius, fill)])
+    }
+
+    fn blurred(&self, g: &Glass, rect: Rect, radius: CornerRadius) -> Shape {
+        epaint::RectShape::filled(rect, radius, Color32::WHITE).with_texture(g.image, cover(g.size, self.screen, rect)).into()
+    }
+
+    /// The blurred picture alone, under something that brings its own tint. Does nothing while glass is off.
+    pub fn blur_at(&self, ui: &Ui, rect: Rect) {
+        if let Some(g) = &self.glass {
+            ui.painter().add(self.blurred(g, rect, CornerRadius::ZERO));
+        }
+    }
+
+    /// Glass under the dialog or drawer this `ui` belongs to; call it before drawing the contents.
+    pub fn glass_behind(&self, ui: &Ui, radius: u8) {
+        let rect = ui.ctx().memory(|m| m.area_rect(ui.layer_id().id));
+        if let (Some(g), Some(rect)) = (&self.glass, rect) {
+            ui.painter().add(self.pane(g, rect.shrink(1.5), radius.into()));
+        }
+    }
+
+    pub fn is_glass(&self) -> bool {
+        self.glass.is_some()
+    }
+
+    /// The pink of title bars, which lets a little of the picture through with glass.
+    pub fn bar(&self) -> [Color32; 2] {
+        let by = self.glass.map_or(0.0, |g| g.clear / 100.0 * 0.45);
+        [self.accent, self.accent_dark].map(|c| c.gamma_multiply(1.0 - by))
     }
 }
 
@@ -389,6 +422,7 @@ impl Painter {
         }
         let mut look = Look::new(dark, a);
         look.screen = ctx.content_rect();
+        let menu = look.surface;
         look.glass = self.glass.as_ref().filter(|_| a.glass).map(|g| Glass { image: g.id(), size: g.resolution_vec2(), clear: a.clear });
         if look.glass.is_some() {
             // Grey text would sink into the picture, so it nears the main text colour as the glass clears.
@@ -397,8 +431,15 @@ impl Painter {
                 *c = c.lerp_to_gamma(look.text, by);
             }
             look.accent_light = look.accent_light.lerp_to_gamma(look.text, by * 0.7);
+            // Every box inside a panel is glass as well: its own tint comes on top of the panel's, so it is darker.
+            for c in [&mut look.body, &mut look.chrome, &mut look.surface, &mut look.input, &mut look.hover, &mut look.hover3] {
+                *c = c.gamma_multiply(1.0 - by * 0.65);
+            }
+            for c in [&mut look.button, &mut look.button_edge] {
+                *c = c.gamma_multiply(1.0 - by * 0.5);
+            }
         }
-        look.apply(ctx);
+        look.apply(ctx, menu);
         look
     }
 
@@ -587,8 +628,9 @@ pub fn pill(ui: &Ui, left: Pos2, text: &str) -> f32 {
 fn strip_in(ui: &mut Ui, t: &Look, title: &str, size: Vec2, font: f32, spacing: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), size.y), Sense::hover());
     let shape = CornerRadius { nw: 6, ne: 6, sw: 10, se: 10 };
-    ui.painter().rect_filled(rect, shape, t.accent_dark);
-    ui.painter().rect_filled(rect.with_max_y(rect.max.y - 3.0), shape, t.accent);
+    let [fill, edge] = t.bar();
+    ui.painter().rect_filled(rect, shape, edge);
+    ui.painter().rect_filled(rect.with_max_y(rect.max.y - 3.0), shape, fill);
     let mut pos = rect.left_center() + vec2(size.x, -1.5);
     let mut title = title.to_uppercase();
     // A leading icon stands 7.5 before the text.
@@ -693,7 +735,7 @@ pub fn button_font(ui: &mut Ui, t: &Look, text: &str, main: bool, font_id: FontI
     let size = vec2(width.unwrap_or(galley.size().x + pad.x * 2.0 + 4.0), font * 1.5 + pad.y * 2.0 + 4.0);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let down = response.is_pointer_button_down_on();
-    let lit = |c: Color32| if response.hovered() { Color32::from_rgb((c.r() as f32 * glow) as u8, (c.g() as f32 * glow) as u8, (c.b() as f32 * glow) as u8) } else { c };
+    let lit = |c: Color32| if response.hovered() { Color32::from_rgba_premultiplied((c.r() as f32 * glow) as u8, (c.g() as f32 * glow) as u8, (c.b() as f32 * glow) as u8, c.a()) } else { c };
     let rect = rect.translate(vec2(0.0, if down { 2.0 } else { 0.0 }));
     let face = Rect::from_min_max(rect.min + vec2(2.0, 2.0), rect.max - vec2(2.0, if down { 2.0 } else { 5.0 }));
     ui.painter().rect_filled(rect, 4, lit(edge));

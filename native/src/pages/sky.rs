@@ -208,6 +208,7 @@ impl Page {
             .backdrop_color(Color32::from_black_alpha(128))
             .frame(Frame::new().fill(t.body).shadow(shadow))
             .show(ui.ctx(), |ui| {
+                t.glass_behind(ui, 0);
                 let size = vec2(380f32.min(screen.width() * 0.9), screen.height());
                 ui.set_min_size(size);
                 ui.set_max_size(size);

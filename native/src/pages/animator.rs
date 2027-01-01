@@ -591,6 +591,7 @@ impl Page {
         let (mut close, mut check) = (false, None);
         let checking = self.checking.is_some();
         let modal = Modal::new(id).area(area).backdrop_color(Color32::from_black_alpha(128)).frame(Frame::new().fill(t.surface)).show(ui.ctx(), |ui| {
+            t.glass_behind(ui, 0);
             ui.set_width(width);
             ui.set_height(screen.height());
             ui.spacing_mut().item_spacing.y = 0.0;

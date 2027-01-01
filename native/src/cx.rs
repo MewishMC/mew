@@ -175,6 +175,7 @@ impl Cx {
         let frame = Frame::new().fill(if t.dark { t.input } else { t.surface }).stroke(Stroke::new(2.0, t.ring)).corner_radius(8)
             .inner_margin(Margin { left: 23, right: 23, top: 37, bottom: 19 });
         let modal = Modal::new(Id::unique("popup")).frame(frame).backdrop_color(Color32::from_black_alpha(102)).show(&self.ctx, |ui| {
+            t.glass_behind(ui, 8);
             ui.set_width(430.0);
             ui.vertical_centered(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;

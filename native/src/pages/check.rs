@@ -498,7 +498,8 @@ fn issue(ui: &mut Ui, t: &Look, it: &Value) {
     let rect = card.response.rect;
     let inner = CornerRadius { nw: 5, sw: 5, ne: 8, se: 8 };
     ui.painter().set(back, Shape::Vec(vec![
-        Shape::rect_filled(rect.with_max_x(rect.left() + 20.0), 8, edge),
+        // The card covers all but the left edge of this, unless it is glass.
+        Shape::rect_filled(rect.with_max_x(rect.left() + if t.is_glass() { 3.0 } else { 20.0 }), if t.is_glass() { 2 } else { 8 }, edge),
         Shape::rect_filled(rect.with_min_x(rect.left() + 3.0), inner, t.hover),
     ]));
 }

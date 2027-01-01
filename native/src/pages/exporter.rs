@@ -132,6 +132,7 @@ impl Open {
         let mut close = false;
         let frame = Frame::new().fill(t.surface).stroke(Stroke::new(1.0, t.line)).corner_radius(12);
         let modal = Modal::new(ui.scope_id().with("export")).backdrop_color(Color32::from_black_alpha(140)).frame(frame).show(&cx.ctx.clone(), |ui| {
+            t.glass_behind(ui, 12);
             ui.set_width(width);
             ui.spacing_mut().item_spacing.y = 0.0;
             let padded = |x: i8, y: i8| Frame::new().inner_margin(Margin::symmetric(x, y));
