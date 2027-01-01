@@ -439,7 +439,7 @@ impl eframe::App for Mew {
         side.frame(bare.inner_margin(margin)).exact_size(244.0).resizable(false).show_separator_line(false).show(ui, |ui| {
             let t = self.cx.look;
             let size = ui.available_size();
-            look::panel(ui, &t.solid(), size.x, Margin { left: 14, right: 14, top: 16, bottom: 14 }, |ui| {
+            look::panel(ui, &t, size.x, Margin { left: 14, right: 14, top: 16, bottom: 14 }, |ui| {
                 ui.set_min_height(size.y - 30.0);
                 self.sidebar(ui);
             });

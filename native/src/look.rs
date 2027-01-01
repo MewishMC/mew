@@ -34,6 +34,8 @@ pub struct Appearance {
     pub neutral: bool,
     pub right: bool,
     pub glass: bool,
+    /// How much of the picture glass lets through, in percent.
+    pub clear: f32,
     pub backdrop: String,
     pub blur: f32,
     pub font: String,
@@ -47,7 +49,7 @@ pub struct Appearance {
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            hue: DEFAULT_HUE, neutral: false, right: false, glass: false, backdrop: String::new(), blur: 0.0,
+            hue: DEFAULT_HUE, neutral: false, right: false, glass: false, clear: 50.0, backdrop: String::new(), blur: 0.0,
             font: String::new(), font_data: String::new(), css: String::new(), java_version: String::new(),
             home_animated: false,
         }
@@ -85,6 +87,9 @@ impl Appearance {
         if let Some(b) = v["blur"].as_f64().filter(|b| (0.0..=24.0).contains(b)) {
             self.blur = b.round() as f32;
         }
+        if let Some(c) = v["glassClear"].as_f64().filter(|c| (0.0..=100.0).contains(c)) {
+            self.clear = c.round() as f32;
+        }
         match v["side"].as_str() {
             Some("right") => self.right = true,
             Some("left") => self.right = false,
@@ -103,7 +108,7 @@ impl Appearance {
     pub fn to_json(&self) -> Value {
         json!({
             "version": 1, "hue": self.hue, "neutral": self.neutral, "side": if self.right { "right" } else { "left" },
-            "glass": self.glass, "backdrop": self.backdrop, "blur": self.blur, "font": self.font,
+            "glass": self.glass, "glassClear": self.clear, "backdrop": self.backdrop, "blur": self.blur, "font": self.font,
             "fontData": self.font_data, "css": self.css, "javaVersion": self.java_version,
             "homeAnimated": self.home_animated,
         })
@@ -122,6 +127,7 @@ pub fn to_data_uri(mime: &str, data: &[u8]) -> String {
 struct Glass {
     image: TextureId,
     size: Vec2,
+    clear: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -293,12 +299,6 @@ impl Look {
         job
     }
 
-    /// The same look without glass, for the sidebar and dialogs.
-    pub fn solid(mut self) -> Self {
-        self.glass = None;
-        self
-    }
-
     /// A panel's background: solid, or the blurred backdrop behind glass.
     fn panel_shape(&self, rect: Rect, radius: CornerRadius) -> Shape {
         let ring = Shape::rect_stroke(rect, radius, Stroke::new(2.0, self.ring), StrokeKind::Outside);
@@ -309,7 +309,7 @@ impl Look {
             shapes.extend([Shape::rect_filled(rect, radius, self.surface), ring]);
             return Shape::Vec(shapes);
         };
-        let fill = if self.dark { Color32::from_rgba_unmultiplied(12, 12, 14, 224) } else { Color32::from_rgba_unmultiplied(255, 255, 255, 237) };
+        let fill = if self.dark { Color32::from_rgb(12, 12, 14) } else { Color32::WHITE }.gamma_multiply(1.0 - g.clear / 100.0);
         let image = epaint::RectShape::filled(rect, radius, Color32::WHITE).with_texture(g.image, cover(g.size, self.screen, rect));
         shapes.extend([image.into(), Shape::rect_filled(rect, radius, fill), ring]);
         Shape::Vec(shapes)
@@ -389,7 +389,15 @@ impl Painter {
         }
         let mut look = Look::new(dark, a);
         look.screen = ctx.content_rect();
-        look.glass = self.glass.as_ref().filter(|_| a.glass).map(|g| Glass { image: g.id(), size: g.resolution_vec2() });
+        look.glass = self.glass.as_ref().filter(|_| a.glass).map(|g| Glass { image: g.id(), size: g.resolution_vec2(), clear: a.clear });
+        if look.glass.is_some() {
+            // Grey text would sink into the picture, so it nears the main text colour as the glass clears.
+            let by = a.clear / 100.0;
+            for c in [&mut look.text2, &mut look.muted, &mut look.dim, &mut look.desc, &mut look.faint, &mut look.version] {
+                *c = c.lerp_to_gamma(look.text, by);
+            }
+            look.accent_light = look.accent_light.lerp_to_gamma(look.text, by * 0.7);
+        }
         look.apply(ctx);
         look
     }
@@ -789,11 +797,11 @@ mod tests {
 
     #[test]
     fn appearance_round_trips_and_rejects_bad_values() {
-        let mut a = Appearance { hue: 120.0, glass: true, right: true, ..Default::default() };
+        let mut a = Appearance { hue: 120.0, glass: true, clear: 80.0, right: true, ..Default::default() };
         let mut b = Appearance::default();
         b.merge(&a.to_json());
         assert!(a == b);
-        a.merge(&json!({ "hue": 900, "blur": -1, "side": "up", "glass": "yes" }));
+        a.merge(&json!({ "hue": 900, "blur": -1, "glassClear": 101, "side": "up", "glass": "yes" }));
         assert!(a == b);
     }
 

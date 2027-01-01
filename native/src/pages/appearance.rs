@@ -131,9 +131,16 @@ pub fn ui(ui: &mut Ui, cx: &mut Cx, painter: &crate::look::Painter, ball: &Textu
                 });
             }
             rule(ui, &t);
-            row(ui, &t, "Glass panels", "Blur whatever is behind the cards and the sidebar", |ui| {
+            row(ui, &t, "Glass panels", if set { "Show the background image, blurred, through the cards and the sidebar" } else { "Choose a background image first, so there is something to see through the glass" }, |ui| {
                 a.glass ^= toggle(ui, &t, a.glass, "Glass panels").clicked();
             });
+            if set && a.glass {
+                rule(ui, &t);
+                block(ui, |ui| {
+                    title(ui, &t, "Glass clearness", "0% is a solid panel, 100% is clear glass with no tint");
+                    slider(ui, &t, &mut a.clear, 100.0, "%", "Glass clearness", &[t.track, t.accent]);
+                });
+            }
         });
         row_card(ui, &t, "Extras", width, |ui| {
             row(ui, &t, "Appearance file", "Export or load every look setting at once. Works with the current MEW too, apart from custom CSS", |ui| {
