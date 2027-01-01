@@ -415,8 +415,8 @@ pub fn link_box(ui: &mut Ui, link: &mut String, hint: &str) -> Option<String> {
     let row = Frame::new().inner_margin(Margin::symmetric(13, 2)).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new("🔗").size(12.0).weak());
-            let edit = TextEdit::singleline(link).hint_text(hint).font(FontId::proportional(13.0)).frame(Frame::NONE);
-            ui.add(edit.desired_width(f32::INFINITY).margin(vec2(0.0, 9.0)))
+            let edit = TextEdit::singleline(link).hint_text(hint).font(FontId::proportional(13.0)).frame(Frame::new().inner_margin(Margin::symmetric(0, 9)));
+            ui.add(edit.desired_width(f32::INFINITY))
         }).inner
     });
     let edit = row.inner;

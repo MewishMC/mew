@@ -97,7 +97,7 @@ impl Update {
     fn banner(&mut self, ui: &mut Ui, cx: &Cx) {
         let t = cx.look;
         let (mut start, mut close_clicked) = (false, false);
-        Sides::new().shrink_left().truncate().show(
+        Sides::new().height(31.0).shrink_left().truncate().show(
             ui,
             |ui| {
                 ui.label(RichText::new(icon::DOWNLOAD_SIMPLE).size(13.0).color(t.accent));
