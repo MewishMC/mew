@@ -620,7 +620,7 @@ impl Page {
                     }
                 });
             });
-            const FOOT: f32 = 60.0;
+            const FOOT: f32 = 69.0;
             let body = Rect::from_min_max(ui.cursor().min + vec2(19.0, 15.0), rect.max - vec2(19.0, FOOT + 15.0));
             ui.scope_builder(UiBuilder::new().max_rect(body), |ui| {
                 ui.set_clip_rect(ui.clip_rect().intersect(body.expand(4.0)));
@@ -636,8 +636,8 @@ impl Page {
             ui.painter().vline(rect.left(), rect.y_range(), Stroke::new(1.0, t.line));
             ui.scope_builder(UiBuilder::new().max_rect(foot.shrink2(vec2(19.0, 15.0))), |ui| {
                 ui.horizontal(|ui| {
-                    close |= button(ui, &t, "Cancel", false).clicked();
-                    if button(ui, &t, &format!("Confirm ({})", d.draft.len()), true).clicked() {
+                    close |= button_in(ui, &t, "Cancel", false, 12.75, vec2(15.0, 7.5), None).clicked();
+                    if button_font(ui, &t, &format!("Confirm ({})", d.draft.len()), true, FontId::proportional(12.75), vec2(15.0, 7.5), None).clicked() {
                         self.targets = d.draft.clone();
                         close = true;
                     }
@@ -845,7 +845,7 @@ fn pack_card(ui: &mut Ui, t: &Look, pack: &Pack, target: Target, draft: &mut Vec
             ui.vertical(|ui| {
                 let mut lines = vec![t.coded(&pack.name, semi(12.0), t.text)];
                 if !pack.desc.is_empty() {
-                    lines.push(t.coded(&pack.desc, FontId::proportional(10.5), t.muted));
+                    lines.push(t.coded(&pack.desc, FontId::proportional(10.5), t.dim));
                 }
                 let lines: Vec<_> = lines.into_iter().map(|mut job| {
                     job.wrap.max_width = ui.available_width();

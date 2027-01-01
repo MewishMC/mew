@@ -780,7 +780,7 @@ impl Page {
     fn head(&mut self, ui: &mut Ui, cx: &mut Cx) {
         let width = ui.available_width();
         let t = cx.look;
-        let source = self.source_text.clone();
+        let source = tidy(&self.source_text);
         let sub = ui.painter().layout_no_wrap(source.clone(), FontId::proportional(10.8), t.muted).size().x.max(80.0);
         // The buttons go under the title when they do not fit beside it.
         let beside = sub + 15.0 + self.actions_width <= width;
@@ -807,22 +807,23 @@ impl Page {
         let t = cx.look;
         let start = ui.cursor().left();
         ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        let small = |ui: &mut Ui, text: &str, main| button_font(ui, &t, text, main, semi(10.5), vec2(8.25, 3.3), None);
         let (glyph, hint) = if self.advanced { (icon::SLIDERS, "Switch to form mode") } else { (icon::CODE, "Switch to raw JSON editor") };
-        if button(ui, &t, &format!("{glyph} Advanced"), self.advanced).on_hover_text(hint).clicked() {
+        if small(ui, &format!("{glyph} Advanced"), self.advanced).on_hover_text(hint).clicked() {
             self.toggle_advanced(cx);
         }
         ui.add_enabled_ui(!self.advanced || !self.raw.is_empty(), |ui| {
-            if button(ui, &t, &format!("{} Regenerate UUIDs", icon::DICE), false).clicked() {
+            if small(ui, &format!("{} Regenerate UUIDs", icon::DICE), false).clicked() {
                 self.regenerate_all(cx);
             }
         });
-        if button(ui, &t, &format!("{} Copy", icon::COPY), false).clicked() {
+        if small(ui, &format!("{} Copy", icon::COPY), false).clicked() {
             self.copy(cx);
         }
         let upload = self.selected.as_ref().is_some_and(|s| s.source == Source::Upload);
         let name = if self.is_new { "Make a Pack" } else if upload { "Export Pack" } else { "Save to Pack" };
         ui.add_enabled_ui(!self.busy(), |ui| {
-            if button(ui, &t, &format!("{} {name}", icon::FLOPPY_DISK), true).clicked() {
+            if small(ui, &format!("{} {name}", icon::FLOPPY_DISK), true).clicked() {
                 self.save(cx);
             }
         });
@@ -837,36 +838,38 @@ impl Page {
         let t = cx.look;
         let mut regen = None;
         let f = &mut self.form;
-        ui.vertical(|ui| field(ui, &t, "Pack Name *", |ui| text_box(ui, &mut f.name, "Pack name")));
+        ui.style_mut().text_styles.insert(TextStyle::Body, FontId::proportional(12.75));
+        ui.vertical(|ui| field(ui, &t, "Pack Name *", |ui| entry(ui, &mut f.name, "Pack name")));
         ui.vertical(|ui| field(ui, &t, "Description", |ui| {
-            ui.add(TextEdit::multiline(&mut f.desc).hint_text("Pack description").desired_rows(2).desired_width(f32::INFINITY).margin(vec2(9.0, 7.0)))
+            ui.add(TextEdit::multiline(&mut f.desc).hint_text("Pack description").font(FontId::proportional(12.75)).desired_rows(2).desired_width(f32::INFINITY).min_size(vec2(0.0, 57.0)).margin(vec2(11.0, 9.5)))
         }));
         flow(ui, 12.0, &[(2.0, 220.0), (1.0, 120.0), (1.0, 120.0)], |ui, i| match i {
             0 => if uuid_field(ui, &t, "Header UUID", &mut f.uuid) { regen = Some(Regen::Header) },
-            1 => field(ui, &t, "Version", |ui| text_box(ui, &mut f.version, "1.0.0")),
-            _ => field(ui, &t, "Min Engine", |ui| text_box(ui, &mut f.engine, "1.12.1")),
+            1 => field(ui, &t, "Version", |ui| entry(ui, &mut f.version, "1.0.0")),
+            _ => field(ui, &t, "Min Engine", |ui| entry(ui, &mut f.engine, "1.12.1")),
         });
-        Sides::new().show(ui, |ui| heading(ui, "Modules", 12.3, t.text), |ui| {
-            if button(ui, &t, "+ Add", false).clicked() {
+        Sides::new().height(37.0).show(ui, |ui| heading(ui, "Modules", 12.3, t.text), |ui| {
+            if button_font(ui, &t, &format!("{} Add", icon::PLUS), false, semi(12.75), vec2(12.75, 6.75), None).clicked() {
                 regen = Some(Regen::NewModule);
             }
         });
         let mut remove = None;
         ui.spacing_mut().item_spacing.y = 7.5;
         for (i, m) in f.modules.iter_mut().enumerate() {
-            Frame::new().fill(t.hover).stroke(Stroke::new(1.0, t.line)).corner_radius(10).inner_margin(9).show(ui, |ui| ui.push_id(i, |ui| {
+            Frame::new().fill(t.hover).stroke(Stroke::new(1.0, t.line)).corner_radius(10).inner_margin(Margin { left: 11, right: 11, top: 11, bottom: 9 }).show(ui, |ui| ui.push_id(i, |ui| {
                 flow(ui, 9.0, &[(1.0, 120.0), (2.0, 160.0), (2.0, 200.0), (1.0, 120.0), (0.0, 36.0)], |ui, cell| match cell {
                     0 => field(ui, &t, "Type", |ui| {
-                        ui.spacing_mut().button_padding = vec2(9.0, 6.0);
+                        ui.spacing_mut().button_padding = vec2(9.75, 8.0);
+                        ui.spacing_mut().interact_size.y = 38.0;
                         ComboBox::from_id_salt("type").width(ui.available_width()).selected_text(m.kind.as_str()).truncate().show_ui(ui, |ui| {
                             for kind in MODULE_TYPES {
                                 ui.selectable_value(&mut m.kind, (*kind).into(), *kind);
                             }
                         }).response
                     }),
-                    1 => field(ui, &t, "Description", |ui| text_box(ui, &mut m.desc, "Module description")),
+                    1 => field(ui, &t, "Description", |ui| entry(ui, &mut m.desc, "Module description")),
                     2 => if uuid_field(ui, &t, "UUID", &mut m.uuid) { regen = Some(Regen::Module(i)) },
-                    3 => field(ui, &t, "Version", |ui| text_box(ui, &mut m.version, "")),
+                    3 => field(ui, &t, "Version", |ui| entry(ui, &mut m.version, "")),
                     _ => {
                         // Lines the button up with the boxes, which sit under a label.
                         label(ui, "", 10.8, t.text2);
@@ -1034,10 +1037,14 @@ fn upload_zone(ui: &mut Ui, t: &Look, chosen: Option<&(PathBuf, String)>) -> Opt
 /// A square button with only an icon; `name` is its tooltip and its accessible name.
 fn icon_button(ui: &mut Ui, t: &Look, glyph: &str, name: &str) -> Response {
     // The button's own text size is too small for a lone icon.
-    let r = button(ui, t, "    ", false).on_hover_text(name);
-    ui.painter().text(r.rect.center() - vec2(0.0, 1.0), Align2::CENTER_CENTER, glyph, FontId::proportional(15.0), t.button_text);
+    let r = button_font(ui, t, "", false, FontId::proportional(12.75), vec2(12.0, 5.5), Some(34.0)).on_hover_text(name);
+    ui.painter().text(r.rect.center() - vec2(0.0, 1.0), Align2::CENTER_CENTER, glyph, FontId::proportional(12.75), t.button_text);
     r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     r
+}
+
+fn entry(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
+    ui.add(TextEdit::singleline(text).hint_text(hint).font(FontId::proportional(12.75)).desired_width(f32::INFINITY).margin(vec2(10.75, 8.0)).min_size(vec2(0.0, 36.1)).align(Align2::LEFT_CENTER))
 }
 
 fn field(ui: &mut Ui, t: &Look, name: &str, control: impl FnOnce(&mut Ui) -> Response) {
@@ -1059,7 +1066,7 @@ fn uuid_field(ui: &mut Ui, t: &Look, name: &str, uuid: &mut String) -> bool {
         let width = ui.available_width() - 42.0;
         let edit = ui.scope(|ui| {
             ui.set_max_width(width);
-            text_box(ui, uuid, "")
+            entry(ui, uuid, "")
         }).inner;
         clicked = icon_button(ui, t, icon::DICE, "Regenerate UUID").clicked();
         edit
@@ -1077,7 +1084,7 @@ fn preview(ui: &mut Ui, t: &Look, json: &str) {
         ui.painter().hline(rect.x_range(), rect.bottom(), edge);
         spaced(ui, rect.left_center() + vec2(12.0, 0.0), "MANIFEST.JSON PREVIEW", semi(10.8), t.text2, 0.3);
         ScrollArea::both().id_salt("preview").max_height(300.0).min_scrolled_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
-            Frame::new().inner_margin(12).show(ui, |ui| ui.add(Label::new(RichText::new(json).monospace().size(11.3).color(t.text2)).extend()));
+            Frame::new().inner_margin(12).show(ui, |ui| ui.add(Label::new(RichText::new(json).monospace().size(11.25).line_height(Some(16.9)).color(t.text2)).extend()));
         });
     });
 }

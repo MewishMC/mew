@@ -155,7 +155,7 @@ impl Items {
 
     pub fn ui(&mut self, ui: &mut Ui, cx: &Cx) {
         let t = cx.look;
-        const GAP: f32 = 8.0;
+        const GAP: f32 = 6.0;
         let (n, width) = columns(ui.available_width() - 4.0, 64.0, GAP);
         let (mut remove, mut show) = (None, None);
         let cells = self.grid.len() + 1;
@@ -335,7 +335,7 @@ fn picture(ui: &Ui, cell: Rect, texture: Option<&TextureHandle>) -> Rect {
 }
 
 fn caption(ui: &Ui, t: &Look, cell: Rect, text: &str, color: Color32) {
-    let mut job = text::LayoutJob::simple_singleline(text.into(), FontId::proportional(8.5), color);
+    let mut job = text::LayoutJob::simple_singleline(text.into(), FontId::proportional(8.25), color);
     job.wrap = text::TextWrapping::truncate_at_width(cell.width() - 6.0);
     let galley = ui.painter().layout_job(job);
     let at = pos2(cell.center().x - galley.size().x / 2.0, cell.bottom() - 6.0 - galley.size().y);

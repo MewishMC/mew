@@ -22,11 +22,11 @@ pub fn choice_button(text: impl Into<String>, on: bool, tip: &str) -> Part<'_> {
 
 /// Lays parts out in centred rows. Returns what belongs to the used one, and the value picked in it.
 pub fn flow<A: Copy>(ui: &mut Ui, t: &Look, parts: &[(Part, A)]) -> Option<(A, String)> {
-    const GAP: f32 = 5.0;
+    const GAP: f32 = 5.25;
     let widths: Vec<f32> = parts.iter().map(|(p, _)| {
         let text = |s: String, font| ui.painter().layout_no_wrap(s, font, t.text).size().x;
         match p {
-            Part::Button { text: s, .. } => text(s.to_uppercase(), bold(11.5)) + 22.0,
+            Part::Button { text: s, .. } => text(s.to_uppercase(), semi(12.75)) + 26.5 + 0.3825 * s.chars().count() as f32,
             Part::Select { width, .. } => *width,
             Part::Label(s) => text(s.clone(), FontId::proportional(11.25)),
             Part::Line => 5.0,
@@ -36,17 +36,19 @@ pub fn flow<A: Copy>(ui: &mut Ui, t: &Look, parts: &[(Part, A)]) -> Option<(A, S
     ui.spacing_mut().item_spacing = vec2(GAP, GAP);
     while from < parts.len() {
         let (mut to, mut width) = (from + 1, widths[from]);
-        while to < parts.len() && width + GAP + widths[to] <= room {
+        // A label stays on the same row as what it names.
+        let needs = |i: usize| widths[i] + if matches!(parts[i].0, Part::Label(_)) { GAP + widths.get(i + 1).unwrap_or(&0.0) } else { 0.0 };
+        while to < parts.len() && width + GAP + needs(to) <= room {
             width += GAP + widths[to];
             to += 1;
         }
         ui.horizontal(|ui| {
-            ui.set_min_height(28.0);
+            ui.set_min_height(33.6);
             ui.add_space(((room - width) / 2.0).max(0.0));
             for (i, (part, act)) in parts.iter().enumerate().take(to).skip(from) {
                 match part {
                     Part::Button { text, on, enabled, tip } => {
-                        let r = ui.add_enabled_ui(*enabled, |ui| button(ui, t, text, *on)).inner;
+                        let r = ui.add_enabled_ui(*enabled, |ui| button_font(ui, t, text, *on, semi(12.75), vec2(11.25, 5.25), None)).inner;
                         let words = text.trim_matches(|c: char| !c.is_ascii()).trim();
                         let name = if words.is_empty() { tip } else { words };
                         r.widget_info(|| WidgetInfo::selected(Role::Button, *enabled, *on, name));
@@ -57,8 +59,9 @@ pub fn flow<A: Copy>(ui: &mut Ui, t: &Look, parts: &[(Part, A)]) -> Option<(A, S
                     }
                     Part::Select { width, now, options, name } => {
                         let shown = options.iter().find(|o| o.0 == *now).map_or("", |o| &o.1);
-                        let r = ComboBox::from_id_salt((i, *name)).width(*width - 8.0).truncate()
-                            .selected_text(RichText::new(shown).size(11.5)).show_ui(ui, |ui| {
+                        (ui.spacing_mut().interact_size.y, ui.spacing_mut().button_padding) = (32.0, vec2(9.0, 4.0));
+                        let r = ComboBox::from_id_salt((i, *name)).width(*width).truncate()
+                            .selected_text(RichText::new(shown).font(semi(11.25))).show_ui(ui, |ui| {
                                 for (value, text) in options {
                                     if ui.selectable_label(value == now, text).clicked() {
                                         picked = Some((*act, value.clone()));
@@ -68,7 +71,7 @@ pub fn flow<A: Copy>(ui: &mut Ui, t: &Look, parts: &[(Part, A)]) -> Option<(A, S
                         r.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{name}: {shown}")));
                         r.response.on_hover_text(*name);
                     }
-                    Part::Label(s) => _ = label(ui, s, 11.25, t.muted),
+                    Part::Label(s) => _ = label(ui, s, 11.25, t.dim),
                     Part::Line => {
                         let (rect, _) = ui.allocate_exact_size(vec2(5.0, 18.0), Sense::hover());
                         ui.painter().vline(rect.center().x, rect.y_range(), Stroke::new(1.0, t.track));

@@ -322,9 +322,9 @@ impl Drawer {
         let mut answer = None;
         let line = |ui: &Ui, y: f32| _ = ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, t.track));
         ui.spacing_mut().item_spacing = vec2(7.5, 0.0);
-        let head = Frame::new().inner_margin(Margin::symmetric(19, 9)).show(ui, |ui| {
-            Sides::new().height(30.0).show(ui, |ui| subhead(ui, "Merge into Pack", 15.0, t.text), |ui| {
-                let x = ui.add(Button::new(RichText::new("×").size(21.0).color(t.muted)).frame(false));
+        let head = Frame::new().inner_margin(Margin::symmetric(19, 15)).show(ui, |ui| {
+            Sides::new().height(38.0).show(ui, |ui| subhead(ui, "Merge into Pack", 15.0, t.text), |ui| {
+                let x = ui.add(Button::new(RichText::new("×").size(21.0).color(t.dim)).frame(false));
                 x.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));
                 if x.clicked() {
                     answer = Some(false);
@@ -343,7 +343,7 @@ impl Drawer {
                 }
             });
         });
-        let foot = 60.0;
+        let foot = 69.0;
         let room = ui.available_height() - foot;
         ScrollArea::vertical().id_salt(self.tab as u8).auto_shrink(false).max_height(room).min_scrolled_height(room).show(ui, |ui| {
             Frame::new().inner_margin(Margin::symmetric(19, 15)).show(ui, |ui| {
@@ -359,10 +359,10 @@ impl Drawer {
         line(ui, ui.max_rect().bottom() - foot);
         let foot = Rect::from_min_max(pos2(ui.max_rect().left(), ui.max_rect().bottom() - foot), ui.max_rect().max).shrink2(vec2(19.0, 0.0));
         ui.scope_builder(UiBuilder::new().max_rect(foot).layout(Layout::right_to_left(Align::Center)), |ui| {
-            if button(ui, &t, &format!("Confirm ({})", self.draft.len()), true).clicked() {
+            if button_font(ui, &t, &format!("Confirm ({})", self.draft.len()), true, semi(12.75), vec2(15.0, 7.5), None).clicked() {
                 answer = Some(true);
             }
-            if button(ui, &t, "Cancel", false).clicked() {
+            if button_in(ui, &t, "Cancel", false, 12.75, vec2(15.0, 7.5), None).clicked() {
                 answer = Some(false);
             }
         });
@@ -388,11 +388,12 @@ impl Drawer {
             }
             return;
         }
-        label(ui, &self.installed.path, 11.3, t.muted);
+        label(ui, &self.installed.path, 11.25, t.muted);
+        ui.add_space(3.5);
         search(ui, &t, &mut self.query);
         ui.horizontal(|ui| {
             ui.set_height(18.0);
-            label(ui, &format!("{} selected", self.draft.len()), 12.0, t.accent);
+            subhead(ui, &format!("{} selected", self.draft.len()), 12.0, t.accent);
             if !self.draft.is_empty() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.add(Button::new(RichText::new("UNSELECT ALL").size(11.3).color(t.muted)).frame(false)).clicked() {
@@ -564,9 +565,9 @@ fn pack_card(ui: &mut Ui, t: &Look, kind: &str, name: &str, about: &str, icon: O
                 p.text(rect.center(), Align2::CENTER_CENTER, icon::CHECK, FontId::proportional(18.0), t.accent);
             }
             ui.vertical(|ui| {
-                coded_lines(ui, t, name, 12.0, t.text);
+                coded_lines(ui, t, name, semi(12.0), t.text);
                 if !about.is_empty() {
-                    coded_lines(ui, t, about, 10.5, t.muted);
+                    coded_lines(ui, t, about, FontId::proportional(10.5), t.dim);
                 }
             });
         });
@@ -580,13 +581,13 @@ fn pack_card(ui: &mut Ui, t: &Look, kind: &str, name: &str, about: &str, icon: O
 }
 
 /// Text with § codes, each line cut off on its own while its colours carry on into the next.
-fn coded_lines(ui: &mut Ui, t: &Look, text: &str, size: f32, color: Color32) {
+fn coded_lines(ui: &mut Ui, t: &Look, text: &str, font: FontId, color: Color32) {
     let mut carried = String::new();
     for line in text.lines() {
-        ui.add(Label::new(t.coded(&format!("{carried}{line}"), FontId::proportional(size), color)).truncate().selectable(false));
+        ui.add(Label::new(t.coded(&format!("{carried}{line}"), font.clone(), color)).truncate().selectable(false));
         for (i, _) in line.match_indices('§') {
             let code: String = line[i..].chars().take(2).collect();
-            if t.coded(&code, FontId::proportional(size), color).text.is_empty() {
+            if t.coded(&code, font.clone(), color).text.is_empty() {
                 carried += &code;
             }
         }

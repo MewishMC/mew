@@ -446,7 +446,9 @@ impl eframe::App for Mew {
         });
         // Before the page, so the page sees every request to leave it and can free its pictures.
         self.notification(ui.ctx());
-        CentralPanel::default().frame(bare.inner_margin(6)).show(ui, |ui| self.content(ui));
+        // The editor fills the page to its edges.
+        let edge = if self.cx.page == EDITOR && self.cx.edit.is_some() { 0 } else { 6 };
+        CentralPanel::default().frame(bare.inner_margin(edge)).show(ui, |ui| self.content(ui));
         self.cx.entered = false;
         if let Some(page) = self.cx.go.take().filter(|p| *p != self.cx.page) {
             self.settings.flush(&mut self.cx);

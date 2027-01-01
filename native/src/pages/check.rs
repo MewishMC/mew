@@ -212,7 +212,7 @@ impl Page {
         if checking {
             Spinner::new().size(20.0).color(t.accent).paint_at(ui, Rect::from_center_size(mid - vec2(0.0, 12.0), Vec2::splat(20.0)));
         } else {
-            ui.painter().text(mid - vec2(0.0, 21.0), Align2::CENTER_CENTER, icon::CLOUD_ARROW_UP, FontId::proportional(24.0), t.accent);
+            ui.painter().text(mid - vec2(0.0, 21.0), Align2::CENTER_CENTER, icon::CLOUD_ARROW_UP, FontId::proportional(19.5), t.accent);
             ui.painter().text(mid + vec2(0.0, 22.2), Align2::CENTER_CENTER, "or click to browse", FontId::proportional(10.5), t.dim);
         }
         zone.widget_info(|| WidgetInfo::labeled(Role::Button, true, &main));
@@ -242,7 +242,7 @@ impl Page {
                     self.report(ui, cx);
                 } else {
                     blank(ui, rect.height(), 104.0, |ui| {
-                        ui.label(RichText::new(icon::CLIPBOARD_CHECK).size(32.0).color(t.muted));
+                        ui.label(RichText::new(icon::CLIPBOARD_CHECK).size(30.0).color(t.muted));
                         ui.add_space(5.0);
                         label(ui, "Pick a pack to see why it is not working.", 12.75, t.muted);
                         ui.add_space(7.5);
@@ -382,6 +382,7 @@ fn header(parent: &mut Ui, t: &Look, r: &Value, image: Option<&TextureHandle>) {
     let good = r["kind"] == "ok" && r["clean"] == true;
     let color = if good { GREEN } else { RED };
     let badge_text = badge(r);
+    let called = tidy(text(r, "name"));
     let ui = &mut *parent;
     let badge = fit(ui, &badge_text, bold(10.2), color, f32::INFINITY);
     let width = ui.available_width();
@@ -390,7 +391,7 @@ fn header(parent: &mut Ui, t: &Look, r: &Value, image: Option<&TextureHandle>) {
 
     let files = r["files"].as_u64().unwrap_or(0);
     let mut facts = vec![
-        text(r, "fileName").to_owned(),
+        tidy(text(r, "fileName")),
         format!("{files} file{}", if files == 1 { "" } else { "s" }),
         size_text(r["size"].as_u64().unwrap_or(0)),
     ];
@@ -401,12 +402,12 @@ fn header(parent: &mut Ui, t: &Look, r: &Value, image: Option<&TextureHandle>) {
         facts.push(format!("needs {}+", text(r, "minEngine")));
     }
     // The facts are placed by hand because the block is centred on the icon, however many lines it needs.
-    let name = fit(ui, text(r, "name"), bold(14.25), t.text, info);
+    let name = fit(ui, &called, bold(14.25), t.text, info);
     let (mut x, mut y) = (0.0, name.size().y + 3.0);
     let mut places = vec![];
     let mut height = y;
     for (i, fact) in facts.iter().enumerate() {
-        let size = fit(ui, fact, FontId::proportional(10.5), t.muted, if i == 0 { info.min(220.0) } else { info }).size();
+        let size = fit(ui, fact, FontId::proportional(10.5), t.dim, if i == 0 { info.min(220.0) } else { info }).size();
         if x > 0.0 && x + size.x > info {
             (x, y) = (0.0, height + 2.25);
         }
@@ -419,10 +420,10 @@ fn header(parent: &mut Ui, t: &Look, r: &Value, image: Option<&TextureHandle>) {
     pack_icon(&ui, t, Rect::from_center_size(rect.left_center() + vec2(26.0, 0.0), Vec2::splat(52.0)), 8, image);
     let start = pos2(rect.left() + 63.25, rect.center().y - height / 2.0);
     let line = |s: &str, font, color| Label::new(RichText::new(s).font(font).color(color)).truncate();
-    ui.put(Rect::from_min_size(start, vec2(name.size().x + 1.0, name.size().y)), line(text(r, "name"), bold(14.25), t.text));
+    ui.put(Rect::from_min_size(start, vec2(name.size().x + 1.0, name.size().y)), line(&called, bold(14.25), t.text));
     for (i, (fact, place)) in facts.iter().zip(places).enumerate() {
         let place = place.translate(start.to_vec2());
-        let label = line(fact, FontId::proportional(10.5), t.muted);
+        let label = line(fact, FontId::proportional(10.5), t.dim);
         if i == 0 {
             ui.put(place.with_max_x(place.right() + 1.0), label.show_tooltip_when_elided(false)).on_hover_text(fact);
         } else {
@@ -456,7 +457,7 @@ fn issue(ui: &mut Ui, t: &Look, it: &Value) {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     let count = it["count"].as_u64().unwrap_or(0).to_string();
-                    let pill = (count != "0" && count != "1").then(|| fit(ui, &count, semi(9.6), t.muted, f32::INFINITY));
+                    let pill = (count != "0" && count != "1").then(|| fit(ui, &count, semi(9.6), t.dim, f32::INFINITY));
                     let room = pill.as_ref().map_or(0.0, |p| p.size().x + 18.0);
                     ui.scope(|ui| {
                         ui.set_max_width(ui.available_width() - room);
@@ -467,8 +468,8 @@ fn issue(ui: &mut Ui, t: &Look, it: &Value) {
                         chip(ui, p, vec2(6.0, 0.3), 7, t.input, Stroke::NONE, &count);
                     }
                 });
-                ui.add_space(2.25);
-                label(ui, text(it, "detail"), 11.25, t.muted);
+                ui.add_space(1.0);
+                para(ui, text(it, "detail"), 11.25, t.muted, 1.45);
                 if it["fixable"] == true {
                     ui.add_space(3.75);
                     let mut job = text::LayoutJob::default();
@@ -476,18 +477,18 @@ fn issue(ui: &mut Ui, t: &Look, it: &Value) {
                     job.append(&format!(" {}", text(it, "fixNote")), 0.0, TextFormat::simple(FontId::proportional(10.8), t.accent_light));
                     ui.add(Label::new(job).wrap());
                 } else if level != "info" {
-                    ui.add_space(3.75);
-                    label(ui, "Fix cannot change this one for you.", 10.5, t.muted);
+                    ui.add_space(2.0);
+                    label(ui, "Fix cannot change this one for you.", 10.5, t.faint);
                 }
                 let paths = items(&it["paths"]);
                 if !paths.is_empty() {
-                    ui.add_space(5.25);
+                    ui.add_space(4.5);
                     ui.horizontal_wrapped(|ui| {
                         ui.spacing_mut().item_spacing = Vec2::splat(3.75);
                         ui.spacing_mut().interact_size.y = 0.0;
                         for p in paths.iter().filter_map(Value::as_str) {
-                            let line = fit(ui, p, FontId::monospace(9.9), t.muted, ui.max_rect().width() - 11.0);
-                            chip(ui, line, vec2(5.25, 1.5), 4, t.input, Stroke::NONE, p).on_hover_text(p);
+                            let line = fit(ui, p, FontId::monospace(9.9), t.dim, ui.max_rect().width() - 11.0);
+                            chip(ui, line, vec2(5.25, 0.75), 4, t.input, Stroke::NONE, p).on_hover_text(p);
                         }
                     });
                 }

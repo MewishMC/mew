@@ -16,7 +16,7 @@ pub struct Settings {
 
 /// One setting: text on the left, its control on the right.
 pub fn row(ui: &mut Ui, t: &Look, name: &str, desc: &str, control: impl FnOnce(&mut Ui)) {
-    Sides::new().shrink_left().show(
+    Sides::new().height(37.7).shrink_left().show(
         ui,
         |ui| ui.vertical(|ui| title(ui, t, name, desc)),
         control,

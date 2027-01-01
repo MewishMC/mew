@@ -456,13 +456,23 @@ impl Page {
             ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
                 ui.set_width(width);
                 close = self.head(ui, cx);
-                let (rect, _) = ui.allocate_exact_size(vec2(width, 400.0), Sense::hover());
+                // The view gives up height until the controls and items fit, and the whole player stays in sight.
+                let top = ui.cursor().top();
+                let id = ui.scope_id().with("below");
+                let below = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+                let tall = (height - (top - ui.min_rect().top()) - below - 4.0).clamp(264.0, 400.0);
+                let (rect, _) = ui.allocate_exact_size(vec2(width, tall), Sense::hover());
                 // In its own Ui, so what lies over the view does not move the controls below it.
                 self.view(&mut ui.new_child(UiBuilder::new().max_rect(rect)), rect, cx);
                 // The 3D view has square corners; this covers them.
                 ui.painter().rect_stroke(rect, 10, Stroke::new(4.3, t.surface), StrokeKind::Outside);
                 self.controls(ui, cx);
                 self.open.as_mut().unwrap().items.ui(ui, cx);
+                let used = ui.min_rect().bottom() - rect.bottom();
+                if (used - below).abs() > 0.5 {
+                    ui.data_mut(|d| d.insert_temp(id, used));
+                    ui.ctx().request_repaint();
+                }
             });
         });
         if close || modal.should_close() {
@@ -741,7 +751,7 @@ impl Page {
             let name = title_case(a.strip_prefix("animation.player.").unwrap_or(&a));
             (a, name)
         }));
-        (Part::Select { width: 120.0, now: &self.outfit.animation, options, name: "Animation" }, Act::Animate)
+        (Part::Select { width: 113.0, now: &self.outfit.animation, options, name: "Animation" }, Act::Animate)
     }
 
     fn controls(&mut self, ui: &mut Ui, cx: &mut Cx) {
@@ -777,10 +787,10 @@ impl Page {
         let tune = "Fine-tune where the item sits";
         let hands = [
             (Part::Label(with(icon::HAND, "Right")), Act::Nothing),
-            self.hand_choice(0, "Empty", 120.0),
+            self.hand_choice(0, "Empty", 109.0),
             (choice_button(icon::SLIDERS, o.tuning[0], tune), Act::Tune(0)),
             (Part::Label(with(icon::HAND, "Left")), Act::Nothing),
-            self.hand_choice(1, "Empty", 120.0),
+            self.hand_choice(1, "Empty", 109.0),
             (choice_button(icon::SLIDERS, o.tuning[1], tune), Act::Tune(1)),
         ];
         let used = ui.push_id("wear", |ui| flow(ui, &t, &parts)).inner;

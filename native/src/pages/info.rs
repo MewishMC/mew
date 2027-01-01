@@ -228,7 +228,7 @@ fn marked(t: &Look, source: &str, size: f32) -> text::LayoutJob {
     while let Some(i) = rest.find('<') {
         let (plain, tail) = rest.split_at(i);
         let end = tail.find('>').map_or(tail.len(), |e| e + 1);
-        job.append(plain, 0.0, TextFormat { font_id: font.clone(), color: t.desc, line_height, ..Default::default() });
+        job.append(plain, 0.0, TextFormat { font_id: font.clone(), color: t.desc, valign: Align::Center, line_height, ..Default::default() });
         font = match &tail[..end] {
             "<code>" => FontId::monospace(12.0),
             "<strong>" => bold(size),
@@ -236,7 +236,7 @@ fn marked(t: &Look, source: &str, size: f32) -> text::LayoutJob {
         };
         rest = &tail[end..];
     }
-    job.append(rest, 0.0, TextFormat { font_id: font, color: t.desc, line_height, ..Default::default() });
+    job.append(rest, 0.0, TextFormat { font_id: font, color: t.desc, valign: Align::Center, line_height, ..Default::default() });
     job
 }
 

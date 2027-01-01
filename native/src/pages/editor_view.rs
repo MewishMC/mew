@@ -219,7 +219,7 @@ impl Session {
             ui,
             |ui| back = button(ui, &t, &format!("{} Back", icon::ARROW_LEFT), false).clicked(),
             |ui| {
-                let save = ui.add_enabled_ui(can_save, |ui| button(ui, &t, &format!("Save {}", icon::CARET_DOWN), false)).inner;
+                let save = ui.add_enabled_ui(can_save, |ui| button_font(ui, &t, &format!("Save {}", icon::CARET_DOWN), false, bold(12.75), vec2(9.0, 4.5), None)).inner;
                 egui::Popup::menu(&save).show(|ui| {
                     ui.set_width(170.0);
                     let mut item = |glyph, text| ui.add(Button::new(RichText::new(format!("{glyph}  {text}")).size(12.0)).frame(false).min_size(vec2(170.0, 27.0))).clicked();
@@ -252,7 +252,7 @@ impl Session {
         // The title sits between the two sides, as wide as its longer line.
         let gap = Rangef::new(row.min + 90.0, row.max - 330.0);
         let p = ui.painter().with_clip_rect(Rect::from_x_y_ranges(gap, ui.min_rect().y_range()));
-        let name = p.layout_no_wrap(self.src.title().into(), bold(13.5), t.accent);
+        let name = p.layout_no_wrap(tidy(self.src.title()), bold(13.5), t.accent);
         let file = p.layout_no_wrap(self.doc().map(|d| d.tex.rel.clone()).unwrap_or_default(), FontId::proportional(10.5), t.muted);
         let wide = name.size().x.max(file.size().x);
         let at = pos2((gap.center() - wide / 2.0).max(gap.min), ui.min_rect().center().y);
@@ -354,7 +354,7 @@ impl Session {
         const BIG: [f32; 3] = [130.0, 5.0, 13.0];
         ui.horizontal(|ui| {
             ui.set_min_height(28.0);
-            let say = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).size(10.8).color(t.muted));
+            let say = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).size(10.8).color(t.dim));
             let slide = |ui: &mut Ui, name: &str, v: &mut i32, ends, unit: &str| {
                 say(ui, name);
                 range(ui, t, name, v, ends, BIG, false);
@@ -548,7 +548,7 @@ impl Session {
         line(ui, grip.bottom());
 
         let mut refilter = false;
-        let row = Frame::new().inner_margin(Margin::symmetric(9, 5)).show(ui, |ui| Sides::new().show(
+        let row = Frame::new().inner_margin(Margin::symmetric(9, 11)).show(ui, |ui| Sides::new().show(
             ui,
             |ui| heading(ui, "Textures", 11.2, t.text2),
             |ui| {
@@ -556,7 +556,7 @@ impl Session {
                     self.search.clear();
                     refilter = true;
                 }
-                let edit = TextEdit::singleline(&mut self.search).hint_text("Search textures...").font(FontId::proportional(10.5)).desired_width(150.0);
+                let edit = TextEdit::singleline(&mut self.search).hint_text(RichText::new("Search textures...").size(10.5)).font(FontId::proportional(10.5)).desired_width(150.0);
                 refilter |= ui.add(edit.margin(vec2(8.0, 4.0))).changed();
                 ui.label(RichText::new(icon::MAGNIFYING_GLASS).size(10.5).color(t.muted));
             },
@@ -581,7 +581,8 @@ impl Session {
             }));
             line(ui, row.response.rect.bottom());
         }
-        let row = Frame::new().inner_margin(Margin::symmetric(8, 5)).show(ui, |ui| ui.horizontal(|ui| {
+        let row = Frame::new().inner_margin(Margin::symmetric(8, 8)).show(ui, |ui| ui.horizontal(|ui| {
+            ui.spacing_mut().interact_size.y = 28.0;
             ui.label(RichText::new(icon::FOLDER).size(11.0).color(t.muted));
             let name = |f: &Option<String>| f.as_ref().map_or("All".to_owned(), |f| if f.is_empty() { "root".into() } else { f.replacen("textures/", "", 1) });
             let list = ComboBox::from_id_salt("ed-folder").width(ui.available_width() - 4.0).height(320.0).selected_text(RichText::new(name(&self.folder)).size(10.8));

@@ -700,10 +700,10 @@ pub fn button_font(ui: &mut Ui, t: &Look, text: &str, main: bool, font_id: FontI
 
 /// `gap` lies between the buttons; `fill` shares the row's width equally.
 pub fn choice_in<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[(T, &str)], gap: f32, fill: bool) -> Option<T> {
-    let mut picked = None;
+    let (mut picked, mut all) = (None, Rect::NOTHING);
     // A row's right-aligned side fills from the right, so the options go in backwards there.
     let backwards = ui.layout().prefer_right_to_left();
-    let mut body = |ui: &mut Ui| {
+    let body = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing.x = gap;
         let count = options.len() as f32;
         let width = fill.then(|| (ui.available_width() - gap * (count - 1.0)) / count);
@@ -711,7 +711,9 @@ pub fn choice_in<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[
             let (value, text) = &options[if backwards { options.len() - 1 - i } else { i }];
             // Joined buttons show the chosen one in semibold.
             let font = if gap == 0.0 && *value == now { semi(11.25) } else { FontId::proportional(11.25) };
-            if button_font(ui, t, text, *value == now, font, vec2(9.0, 4.8), width).clicked() && *value != now {
+            let r = button_font(ui, t, text, *value == now, font, vec2(9.0, 4.8), width);
+            all |= r.rect;
+            if r.clicked() && *value != now {
                 picked = Some(*value);
             }
         }
@@ -719,7 +721,7 @@ pub fn choice_in<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[
     if backwards {
         // Joined buttons sit in a thin frame.
         ui.add_space(1.0);
-        let all = ui.scope(body).response.rect;
+        ui.scope(body);
         ui.painter().rect_stroke(all, 5, Stroke::new(1.0, t.strong), StrokeKind::Outside);
     } else {
         ui.horizontal(body);
