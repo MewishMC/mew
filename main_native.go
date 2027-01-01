@@ -14,9 +14,9 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 
 	wailsRuntime "github.com/wailsapp/wails/v2/pkg/runtime"
@@ -67,13 +67,15 @@ func invoke(app *App, c call) (value interface{}, err error) {
 		}
 	}()
 	if c.Method == "Startup" {
+		if exe, err := os.Executable(); err == nil {
+			removeOldNative(filepath.Dir(exe))
+		}
 		app.pruneStaleSessions()
 		app.prefetchVanillaRenderAssets()
 		return nil, nil
 	}
 	if c.Method == "StartUpdate" {
-		// It would replace this helper with a release of the Wails app.
-		return nil, errors.New("the native version cannot update itself yet; get new builds from GitHub")
+		return nil, app.updateNative()
 	}
 	m := reflect.ValueOf(app).MethodByName(c.Method)
 	if !m.IsValid() || m.Type().NumIn() != len(c.Args) {

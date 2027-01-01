@@ -40,6 +40,9 @@ const (
 	updaterName     = "update.exe"
 )
 
+// neededAssets is what a release must hold to be offered.
+var neededAssets = []string{updateAssetName, updaterName}
+
 var (
 	// updateClient fetches release metadata. downloadClient streams the
 	// updater build and only bounds the wait for headers, so a slow connection
@@ -157,8 +160,10 @@ func fetchLatestRelease() (*ghRelease, error) {
 	}
 	// A release without a build and an updater can't be installed, so it is
 	// nothing to offer.
-	if rel.asset(updateAssetName) == nil || rel.asset(updaterName) == nil {
-		return nil, nil
+	for _, name := range neededAssets {
+		if rel.asset(name) == nil {
+			return nil, nil
+		}
 	}
 	return &rel, nil
 }
