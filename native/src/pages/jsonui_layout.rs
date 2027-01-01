@@ -16,7 +16,7 @@ pub struct Placed<'a> {
 type Known = [Option<f64>; 2];
 
 /// The unloaded game font is stood in for by fixed 6 by 9 characters, as in the web version.
-const CHAR: [f64; 2] = [6.0, 9.0];
+pub const CHAR: [f64; 2] = [6.0, 9.0];
 
 pub fn font_scale(node: &Node) -> f64 {
     let size = match node.text("font_size") {

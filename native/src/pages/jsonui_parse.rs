@@ -55,7 +55,7 @@ impl<'a> Parser<'a> {
                 b'b' => '\u{8}',
                 b'f' => '\u{c}',
                 b'u' => {
-                    let mut unit = |at: usize| u32::from_str_radix(self.text.get(at..at + 4)?, 16).ok();
+                    let unit = |at: usize| u32::from_str_radix(self.text.get(at..at + 4)?, 16).ok();
                     let (mut code, mut used) = (unit(self.at)?, 4);
                     if (0xd800..0xdc00).contains(&code) && self.text[self.at + 4..].starts_with("\\u") {
                         code = 0x10000 + ((code - 0xd800) << 10) + (unit(self.at + 6)?.wrapping_sub(0xdc00) & 0x3ff);

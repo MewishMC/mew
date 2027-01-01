@@ -24,6 +24,8 @@ pub struct Catalog {
     files: Vec<String>,
     defs: BTreeMap<String, Vec<Def>>,
     globals: HashMap<String, Value>,
+    /// English texts by lower-case key.
+    texts: HashMap<String, String>,
 }
 
 pub struct Screen {
@@ -79,6 +81,13 @@ impl Node {
         self.props.get(key)?.as_f64()
     }
 
+    /// Whether the game would move it; the preview draws its first moment.
+    pub fn animated(&self) -> bool {
+        let named = |v: &Value| v.as_str().is_some_and(|s| s.starts_with('@'));
+        self.props.get("anims").and_then(Value::as_array).is_some_and(|a| a.iter().any(named))
+            || self.props.values().any(|v| named(v) || v.as_array().is_some_and(|a| a.iter().any(named)))
+    }
+
     fn title(&self) -> String {
         self.base.as_ref().map_or(self.name.clone(), |b| format!("{}@{b}", self.name))
     }
@@ -116,6 +125,10 @@ impl Catalog {
                         c.globals.extend(vars);
                     }
                 }
+                "texts/en_US.lang" => c.texts.extend(text.lines().filter(|l| !l.starts_with('#')).filter_map(|l| {
+                    let (key, text) = l.split_once('=')?;
+                    Some((key.trim().to_lowercase(), text.split("\t#").next()?.trim_end().to_owned()))
+                })),
                 _ => {}
             }
         }
@@ -174,6 +187,26 @@ impl Catalog {
         out
     }
 
+    fn translate(&self, node: &mut Node) {
+        if node.kind == "label" && node.props.get("localize") != Some(&Value::Bool(false)) {
+            if let Some(text) = node.text("text") {
+                let text = self.localized(text);
+                node.props.insert("text".into(), text.into());
+            }
+        }
+        node.children.iter_mut().for_each(|c| self.translate(c));
+    }
+
+    /// A text is a key as a whole, or holds keys written as `%key`.
+    fn localized(&self, text: &str) -> String {
+        let find = |key: &str| self.texts.get(&key.to_lowercase()).cloned().unwrap_or_else(|| key.to_owned());
+        let Some((start, rest)) = text.split_once('%') else { return find(text) };
+        rest.split('%').fold(start.to_owned(), |out, part| {
+            let end = part.find(char::is_whitespace).unwrap_or(part.len());
+            out + &find(&part[..end]) + &part[end..]
+        })
+    }
+
     /// Builds the tree of `reference` and lists what could not be resolved.
     pub fn build(&self, reference: &str, context: &Map<String, Value>) -> (Option<Node>, Vec<String>) {
         let mut vars = self.globals.clone();
@@ -186,6 +219,7 @@ impl Catalog {
         let mut notes = build.notes.into_inner();
         if let Some(root) = &mut root {
             bind(root, &mut notes);
+            self.translate(root);
         }
         (root, notes)
     }
@@ -676,6 +710,13 @@ pub mod tests {
         assert_eq!(root.children.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["a", "new", "b"]);
         assert_eq!((root.number("layer"), root.children[0].children[0].text("text"), notes.len()), (Some(5.0), Some("now"), 0));
         assert!(c.screens()[0].screen);
+    }
+
+    #[test]
+    fn labels_are_translated() {
+        let lang = ("texts/en_US.lang".to_owned(), "a.key=four\t## note\n## a.key=no".to_owned());
+        let c = Catalog::new(vec![vec![lang]]);
+        assert_eq!(["a.key", "A.KEY", "x %a.key y", "a.key b", "7 % 4"].map(|t| c.localized(t)), ["four", "four", "x four y", "a.key b", "7  4"]);
     }
 
     #[test]
