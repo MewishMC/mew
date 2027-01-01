@@ -463,7 +463,7 @@ impl Page {
                 let top = ui.cursor().top();
                 let id = ui.scope_id().with("below");
                 let below = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
-                let tall = (height - (top - ui.min_rect().top()) - below - 4.0).clamp(252.0, 400.0);
+                let tall = (height - (top - ui.min_rect().top()) - below - 4.0).clamp(236.0, 400.0);
                 let (rect, _) = ui.allocate_exact_size(vec2(width, tall), Sense::hover());
                 // In its own Ui, so what lies over the view does not move the controls below it.
                 self.view(&mut ui.new_child(UiBuilder::new().max_rect(rect)), rect, cx);
