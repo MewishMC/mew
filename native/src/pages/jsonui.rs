@@ -548,7 +548,7 @@ impl Page {
                 ui.set_width(screen_width);
                 caption(ui, "Screen");
                 let hint = RichText::new("filter screens…").color(t.muted);
-                let edit = ui.add(TextEdit::singleline(&mut page.filter).font(FontId::monospace(10.5)).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(6.0, 3.0)));
+                let edit = ui.add(TextEdit::singleline(&mut page.filter).font(FontId::monospace(10.5)).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(6.0, 3.0)).vertical_align(Align::Center));
                 edit.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Filter screens"));
                 let now = list.iter().find(|s| s.0 == page.screen).map(text_of).unwrap_or_default();
                 ui.add_enabled_ui(!page.loading, |ui| {
