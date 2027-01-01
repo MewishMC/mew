@@ -73,6 +73,7 @@ impl Backend {
         let (shared, ctx) = (waiting.clone(), ctx.clone());
         std::thread::spawn(move || {
             for line in out.lines().map_while(Result::ok) {
+                crate::look::want_fonts(&line);
                 match parse(&line) {
                     Some(Message::Answer(id, outcome)) => {
                         if let Some(tx) = shared.lock().unwrap().as_mut().and_then(|w| w.remove(&id)) {

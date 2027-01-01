@@ -2,7 +2,11 @@
 use base64::{Engine, prelude::BASE64_STANDARD};
 use eframe::egui::{self, *};
 use serde_json::{Value, json};
-use std::{io, path::PathBuf};
+use std::{
+    io,
+    path::PathBuf,
+    sync::atomic::{AtomicU8, Ordering},
+};
 
 pub const DEFAULT_HUE: f32 = 336.0;
 pub const FONTS: &[(&str, &str, &str)] = &[
@@ -317,10 +321,31 @@ fn cover(size: Vec2, screen: Rect, rect: Rect) -> Rect {
     Rect::from_min_max(uv(rect.min), uv(rect.max))
 }
 
+/// Windows' fonts for the scripts Segoe UI lacks, as (file, first bit of `WANTED`). They are 13 to 20 MB each,
+/// so one is loaded only once the helper has sent text that needs it.
+const ASIAN: [(&str, u8); 2] = [("msyh.ttc", 1), ("malgun.ttf", 2)];
+static WANTED: AtomicU8 = AtomicU8::new(0);
+
+fn script(c: char) -> u8 {
+    match c {
+        '\u{1100}'..='\u{11ff}' | '\u{3130}'..='\u{318f}' | '\u{ac00}'..='\u{d7af}' => 2,
+        '\u{2e80}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ffef}' => 1,
+        _ => 0,
+    }
+}
+
+/// Notes which extra fonts this text needs; the next frame loads them.
+pub fn want_fonts(text: &str) {
+    // Nearly every line is plain ASCII, often a large picture.
+    if !text.is_ascii() {
+        WANTED.fetch_or(text.chars().fold(0, |all, c| all | script(c)), Ordering::Relaxed);
+    }
+}
+
 /// Owns the fonts and textures behind a Look, and rebuilds only what changed.
 #[derive(Default)]
 pub struct Painter {
-    fonts: Option<(String, String)>,
+    fonts: Option<(String, String, u8)>,
     source: Option<image::RgbImage>,
     source_uri: String,
     blur: Option<f32>,
@@ -330,9 +355,10 @@ pub struct Painter {
 
 impl Painter {
     pub fn look(&mut self, ctx: &Context, dark: bool, a: &Appearance) -> Look {
-        if self.fonts.as_ref().is_none_or(|f| f.0 != a.font || f.1 != a.font_data) {
-            self.fonts = Some((a.font.clone(), a.font_data.clone()));
-            ctx.set_fonts(fonts(a));
+        let wanted = WANTED.load(Ordering::Relaxed);
+        if self.fonts.as_ref().is_none_or(|f| f.0 != a.font || f.1 != a.font_data || f.2 != wanted) {
+            self.fonts = Some((a.font.clone(), a.font_data.clone(), wanted));
+            ctx.set_fonts(fonts(a, wanted));
         }
         if self.source_uri != a.backdrop {
             self.source_uri = a.backdrop.clone();
@@ -381,7 +407,7 @@ impl Painter {
     }
 }
 
-fn fonts(a: &Appearance) -> FontDefinitions {
+fn fonts(a: &Appearance, wanted: u8) -> FontDefinitions {
     let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
     let mut fonts = FontDefinitions::empty();
     let (mut body, mut strong) = (vec![], vec![]);
@@ -418,6 +444,12 @@ fn fonts(a: &Appearance) -> FontDefinitions {
     if let Ok(data) = std::fs::read(dir.join("consola.ttf")) {
         fonts.font_data.insert("mono".into(), FontData::from_owned(data).into());
         mono.insert(0, "mono".into());
+    }
+    for (file, _) in ASIAN.iter().filter(|f| wanted & f.1 != 0) {
+        if let Ok(data) = std::fs::read(dir.join(file)) {
+            fonts.font_data.insert((*file).into(), FontData::from_owned(data).into());
+            [&mut body, &mut strong, &mut mono].into_iter().for_each(|list| list.push((*file).into()));
+        }
     }
     fonts.families.insert(FontFamily::Monospace, mono);
     fonts.families.insert(FontFamily::Proportional, body);
@@ -677,7 +709,7 @@ mod tests {
 
     #[test]
     fn every_character_in_the_source_can_be_drawn() {
-        let mut fonts = epaint::text::Fonts::new(Default::default(), fonts(&Appearance::default()));
+        let mut fonts = epaint::text::Fonts::new(Default::default(), fonts(&Appearance::default(), 0));
         for dir in ["src", "src/pages"] {
             for file in std::fs::read_dir(dir).unwrap().flatten().filter(|f| f.path().is_file()) {
                 let code = std::fs::read_to_string(file.path()).unwrap();
@@ -694,6 +726,18 @@ mod tests {
         assert!(!is_font(&data) && !is_font(&data[..4]) && !is_font(b"wOFF"));
         let real = std::fs::read("C:/Windows/Fonts/segoeui.ttf").unwrap();
         assert!(is_font(&real) && !is_font(&real[..200]));
+    }
+
+    #[test]
+    fn asian_pack_names_can_be_drawn() {
+        let name = "\u{6f22}\u{304b}\u{30ab}\u{ff76}\u{7b80}\u{d55c}";
+        let wanted = name.chars().fold(0, |all, c| all | script(c));
+        assert_eq!((wanted, script('é'), script('§')), (3, 0, 0));
+        let mut fonts = epaint::text::Fonts::new(Default::default(), fonts(&Appearance::default(), wanted));
+        let mut fonts = fonts.with_pixels_per_point(1.0);
+        for c in name.chars() {
+            assert!(fonts.has_glyph(&FontId::proportional(12.0), c), "{c}");
+        }
     }
 
     #[test]
