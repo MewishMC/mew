@@ -72,13 +72,15 @@ pub struct Node {
     pub item: Option<usize>,
     /// What an empty grid would repeat: it keeps the room of one such cell.
     pub cell: Option<Box<Node>>,
+    /// Another control decides whether this one shows.
+    switched: bool,
 }
 
 /// How many cells a grid shows while the game's own data is not there.
 fn item_count(props: &Map<String, Value>) -> usize {
     let count = match (pair(props.get("grid_dimensions")), props.get("maximum_grid_items").and_then(Value::as_f64)) {
-        _ if props.contains_key("grid_dimension_binding") => 0.0,
         (Some([w, h]), _) => w * h,
+        _ if props.contains_key("grid_dimension_binding") => 0.0,
         (None, Some(max)) if props.contains_key("grid_rescaling_type") => max,
         _ => 0.0,
     };
@@ -337,7 +339,7 @@ impl Build<'_> {
     }
 
     fn control(&self, name: &str, base: Option<String>, own: &Map<String, Value>, place: &Place, outer: &Rc<Scope>) -> Option<Node> {
-        if place.depth > DEPTH {
+        if place.depth > DEPTH || name.is_empty() {
             return None;
         }
         // From this control down to its furthest base, each with the namespace it was written in.
@@ -465,7 +467,7 @@ impl Build<'_> {
             let place = pair(child.props.get("grid_position")).filter(|_| kind == "grid").map(|p| p[0] + p[1] * dims[0]);
             child.item = child.number("collection_index").or(place).map(|i| i as usize);
         }
-        Some(Node { name: name.into(), base: shown_base, kind, props, children, visible: Cell::new(true), thumb: Cell::new(1.0), item: None, cell })
+        Some(Node { name: name.into(), base: shown_base, kind, props, children, visible: Cell::new(true), thumb: Cell::new(1.0), item: None, cell, switched: false })
     }
 
     /// The cells a grid makes from its template.
@@ -571,7 +573,29 @@ fn bind(root: &mut Node, notes: &mut Vec<String>) {
     for _ in 0..3 {
         spread(root, &mut bags);
     }
-    settle(root, notes);
+    let mut sources = Sources::new();
+    read(root, &mut sources);
+    settle(root, notes, &sources);
+}
+
+/// How often the controls of each name are read by bindings of other controls.
+type Sources = HashMap<String, usize>;
+
+fn read(node: &Node, out: &mut Sources) {
+    for name in node.props.get("bindings").and_then(Value::as_array).into_iter().flatten().filter_map(|b| b["source_control_name"].as_str()) {
+        *out.entry(name.into()).or_default() += 1;
+    }
+    node.children.iter().for_each(|c| read(c, out));
+}
+
+/// Whether a control in `node` is read by one that is not.
+fn read_outside(node: &Node, all: &Sources) -> bool {
+    let mut inside = Sources::new();
+    read(node, &mut inside);
+    fn any(node: &Node, all: &Sources, inside: &Sources) -> bool {
+        node.children.iter().any(|c| all.get(&c.name).is_some_and(|n| *n > inside.get(&c.name).copied().unwrap_or(0)) || any(c, all, inside))
+    }
+    any(node, all, &inside)
 }
 
 fn collect(node: &Node, bags: &mut Bags) {
@@ -614,6 +638,7 @@ fn spread(node: &mut Node, bags: &mut Bags) {
             found.push((target.to_owned(), v));
         }
     }
+    node.switched |= found.iter().any(|f| f.0 == "#visible");
     if !found.is_empty() {
         let bag = node.props.entry("property_bag").or_insert_with(|| Map::new().into());
         if let Some(bag) = bag.as_object_mut() {
@@ -624,7 +649,7 @@ fn spread(node: &mut Node, bags: &mut Bags) {
     node.children.iter_mut().for_each(|c| spread(c, bags));
 }
 
-fn settle(node: &mut Node, notes: &mut Vec<String>) {
+fn settle(node: &mut Node, notes: &mut Vec<String>, sources: &Sources) {
     for b in node.props.get("bindings").and_then(Value::as_array).into_iter().flatten() {
         match b["binding_name"].as_str() {
             Some(name) if !name.starts_with(['#', '(']) => notes.push(format!("{}: binding_name `{name}` does not start with `#`", node.title())),
@@ -654,10 +679,12 @@ fn settle(node: &mut Node, notes: &mut Vec<String>) {
     }
     let bound = bag_visible.or_else(|| bound_visible(node));
     node.visible.set(bound.unwrap_or_else(|| node.props.get("visible")!= Some(&Value::Bool(false))));
-    if bound.is_none() && !node.visible.get() {
+    // Contents stay only where something still depends on them: another control switches this one on,
+    // or reads from a control in here.
+    if !node.visible.get() && !node.switched && !read_outside(node, sources) {
         node.children.clear();
     }
-    node.children.iter_mut().for_each(|c| settle(c, if repeats && c.item.unwrap_or(0) > 0 { &mut unheard } else { notes }));
+    node.children.iter_mut().for_each(|c| settle(c, if repeats && c.item.unwrap_or(0) > 0 { &mut unheard } else { notes }, sources));
     show_state(node);
 }
 

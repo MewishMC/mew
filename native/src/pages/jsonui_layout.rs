@@ -167,7 +167,7 @@ fn content(node: &Node, axis: usize, own: Known, largest: bool) -> f64 {
         return natural(node, axis, None, own).unwrap_or(0.0);
     }
     if node.kind == "grid" {
-        let cells: Vec<Known> = node.children.iter().chain(node.cell.as_deref()).map(|c| size(c, own, &ALONE)).collect();
+        let cells: Vec<Known> = node.children.iter().map(|c| size(c, own, &ALONE)).collect();
         let largest = |axis: usize| cells.iter().filter_map(|c| c[axis]).fold(0.0, f64::max);
         let cell = largest(axis);
         let count = match pair(node.props.get("grid_dimensions")) {
@@ -197,6 +197,9 @@ fn size(node: &Node, parent: Known, around: &Around) -> Known {
         for (key, pick) in [("max_size", f64::min as fn(f64, f64) -> f64), ("min_size", f64::max)] {
             let limit = axis_of(node, key, axis).filter(|s| *s != "default").and_then(|s| length(node, s, axis, parent, own, around));
             value = value.map(|v| limit.map_or(v, |l| pick(v, l)));
+        }
+        if let (1, Some(cell)) = (axis, &node.cell) {
+            value = Some(value.unwrap_or(0.0).max(size(cell, own, &ALONE)[1].unwrap_or(0.0)));
         }
         own[axis] = value;
         // A dragged and resized control keeps its share of the parent in these two values.
