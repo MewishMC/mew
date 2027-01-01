@@ -60,17 +60,39 @@ pub fn question(cx: &Cx, title: &str, text: &str, answers: &[&str]) -> Option<us
             heading(ui, title, 16.5, t.accent);
             label(ui, text, 13.5, t.text2);
         });
-        let mut picked = None;
-        ui.horizontal_wrapped(|ui| {
-            for (i, a) in answers.iter().enumerate() {
-                if button(ui, &t, a, i == 0).clicked() {
-                    picked = Some(i);
-                }
-            }
-        });
-        picked
+        answer_buttons(ui, &t, answers)
     });
-    modal.inner.or(modal.should_close().then_some(answers.len() - 1))
+    let enter = (modal.is_top_modal && cx.ctx.input(|i| i.key_pressed(Key::Enter))).then_some(0);
+    modal.inner.or(enter).or(modal.should_close().then_some(answers.len() - 1))
+}
+
+/// A centred row of buttons, the first one pink. Returns the one clicked.
+fn answer_buttons(ui: &mut Ui, t: &Look, answers: &[&str]) -> Option<usize> {
+    let mut picked = None;
+    // The row is measured while drawn, so it is centred from the next frame on.
+    let id = ui.scope_id().with("answers");
+    let width = ui.data(|d| d.get_temp::<f32>(id)).unwrap_or(0.0);
+    ui.horizontal(|ui| {
+        ui.add_space((ui.available_width() - width).max(0.0) / 2.0);
+        let start = ui.cursor().left();
+        for (i, a) in answers.iter().enumerate() {
+            if button(ui, t, a, i == 0).clicked() {
+                picked = Some(i);
+            }
+        }
+        let now = ui.min_rect().right() - start;
+        if now != width {
+            ui.data_mut(|d| d.insert_temp(id, now));
+            ui.request_repaint();
+        }
+    });
+    picked
+}
+
+/// A word in a column of its own.
+fn word(ui: &mut Ui, t: &Look, text: &str, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 18.0), Sense::hover());
+    ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, text, FontId::proportional(10.8), t.muted);
 }
 
 /// The dialog's row of buttons, right-aligned and in reading order. Returns the one clicked.
@@ -273,14 +295,14 @@ impl Session {
                 let r = if doc.dirty() { r.on_hover_text("Unsaved changes") } else { r };
                 let x = ui.interact(cross, r.id.with("close"), Sense::click()).on_hover_text("Close");
                 x.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("Close {name}")));
-                ui.painter().text(cross.center(), Align2::CENTER_CENTER, icon::X, FontId::proportional(9.0), if x.hovered() { RED } else { t.muted });
+                ui.painter().text(cross.center(), Align2::CENTER_CENTER, "×", FontId::proportional(14.0), if x.hovered() { RED } else { t.muted });
                 if x.clicked() || r.middle_clicked() {
                     close = Some(i);
                 } else if r.clicked() {
                     switch = Some(i);
                 }
             }
-            let text = RichText::new(format!("{} CLOSE ALL", icon::X)).size(9.7).color(t.muted);
+            let text = RichText::new("× CLOSE ALL").size(9.7).color(t.muted);
             all = ui.add(Button::new(text).fill(t.hover).stroke(Stroke::new(1.0, t.track))).on_hover_text("Close all tabs").clicked();
         }));
         if let Some(i) = switch {
@@ -333,11 +355,12 @@ impl Session {
         const BIG: [f32; 3] = [130.0, 5.0, 13.0];
         ui.horizontal(|ui| {
             ui.set_min_height(28.0);
-            let word = |ui: &mut Ui, text: &str, color| ui.label(RichText::new(text).size(10.8).color(color));
+            let say = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).size(10.8).color(t.muted));
             let slide = |ui: &mut Ui, name: &str, v: &mut i32, ends, unit: &str| {
-                word(ui, name, t.muted);
+                say(ui, name);
                 range(ui, t, name, v, ends, BIG, false);
-                ui.add_sized([42.0, 16.0], Label::new(RichText::new(format!("{v}{unit}")).font(bold(10.8)).color(t.text2)).halign(Align::Min));
+                let (rect, _) = ui.allocate_exact_size(vec2(36.0, 16.0), Sense::hover());
+                ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, format!("{v}{unit}"), bold(10.8), t.text2);
                 ui.add_space(9.0);
             };
             match self.tool {
@@ -345,7 +368,7 @@ impl Session {
                 Tool::Eraser => slide(ui, "Eraser", &mut self.brush, (1, 120), "px"),
                 Tool::Wand | Tool::Bucket => slide(ui, "Tolerance", &mut self.tolerance, (0, 100), ""),
                 Tool::Gradient => {
-                    word(ui, "Gradient", t.muted);
+                    say(ui, "Gradient");
                     let name = |radial| if radial { "Radial" } else { "Linear" };
                     ComboBox::from_id_salt("ed-gradient").width(80.0).selected_text(name(self.radial)).show_ui(ui, |ui| {
                         for radial in [false, true] {
@@ -354,20 +377,18 @@ impl Session {
                     });
                     ui.add_space(9.0);
                 }
-                Tool::Select => _ = word(ui, "Selection active — edits apply only inside it", t.muted),
+                Tool::Select => _ = say(ui, "Selection active — edits apply only inside it"),
                 _ => {}
             }
             slide(ui, "Opacity", &mut self.opacity, (0, 100), "%");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let Some(doc) = self.doc() else { return };
-                if button(ui, t, icon::PLUS, false).on_hover_text("Zoom in").clicked() {
-                    doc.zoom = (doc.zoom * 1.25).min(64.0);
-                }
-                if button(ui, t, &format!("{:.0}%", doc.zoom * 100.0), false).on_hover_text("Fit to window").clicked() {
-                    doc.fit = true;
-                }
-                if button(ui, t, icon::MINUS, false).on_hover_text("Zoom out").clicked() {
-                    doc.zoom = (doc.zoom / 1.25).max(0.05);
+                let zoom = self.doc().map_or(1.0, |d| d.zoom);
+                let more = button(ui, t, "+", false).on_hover_text("Zoom in").clicked();
+                let fit = button(ui, t, &format!("{:.0}%", zoom * 100.0), false).on_hover_text("Fit to window").clicked();
+                let less = button(ui, t, "−", false).on_hover_text("Zoom out").clicked();
+                if let Some(doc) = self.doc() {
+                    doc.fit |= fit;
+                    doc.zoom = (zoom * if more { 1.25 } else if less { 0.8 } else { 1.0 }).clamp(0.05, 64.0);
                 }
             });
         });
@@ -390,14 +411,22 @@ impl Session {
         let Some(art) = self.art().filter(|_| open) else { return };
         let buttons = Panel::bottom("ed-layer-actions").frame(Frame::new().inner_margin(6)).show_separator_line(true);
         let mut moved = false;
-        buttons.show(ui, |ui| ui.horizontal_wrapped(|ui| {
+        buttons.show(ui, |ui| {
             ui.spacing_mut().item_spacing = Vec2::splat(3.0);
             let (i, n) = (art.index(), art.now.layers.len());
-            let mut act = |on, glyph, tip| ui.add_enabled_ui(on, |ui| button(ui, t, glyph, false).on_hover_text(tip).clicked()).inner;
-            if act(true, icon::PLUS, "New layer (+)") {
+            let (row, _) = ui.allocate_exact_size(vec2(160.0, 57.0), Sense::hover());
+            let mut place = 0;
+            // Two rows, because seven buttons are wider than the panel.
+            let mut act = |on, glyph: &str, tip| {
+                let at = row.min + vec2((place % 4) as f32 * 39.0, (place / 4) as f32 * 30.0);
+                place += 1;
+                let mut ui = ui.new_child(UiBuilder::new().id_salt(tip).max_rect(Rect::from_min_size(at, vec2(36.0, 27.0))));
+                ui.add_enabled_ui(on, |ui| button(ui, t, glyph, false).on_hover_text(tip).clicked()).inner
+            };
+            if act(true, "+", "New layer (+)") {
                 art.add_layer(None, None);
             }
-            if act(n > 1, icon::MINUS, "Delete layer") {
+            if act(n > 1, "−", "Delete layer") {
                 art.delete_layer();
             }
             if act(true, icon::COPY, "Duplicate layer") {
@@ -417,7 +446,7 @@ impl Session {
             if act(n > 1, icon::STACK, "Flatten image") {
                 art.flatten();
             }
-        }));
+        });
         let mut changed = false;
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| Frame::new().inner_margin(5).show(ui, |ui| {
             let mut pick = None;
@@ -524,7 +553,7 @@ impl Session {
             ui,
             |ui| heading(ui, "Textures", 11.2, t.text2),
             |ui| {
-                if !self.search.is_empty() && ui.add(Button::new(RichText::new(icon::X).size(10.5)).frame(false)).on_hover_text("Clear search").clicked() {
+                if !self.search.is_empty() && ui.add(Button::new(RichText::new("×").size(14.0)).frame(false)).on_hover_text("Clear search").clicked() {
                     self.search.clear();
                     refilter = true;
                 }
@@ -622,7 +651,7 @@ impl Session {
                 if on {
                     let c = pic.right_top() + vec2(-8.0, 8.0);
                     ui.painter().circle_filled(c, 7.5, t.accent);
-                    ui.painter().text(c, Align2::CENTER_CENTER, icon::CHECK, FontId::proportional(9.0), Color32::from_rgb(0x12, 0x06, 0x0c));
+                    ui.painter().text(c, Align2::CENTER_CENTER, "✓", bold(9.0), Color32::from_rgb(0x12, 0x06, 0x0c));
                 }
                 seen.insert(tex.rel.clone());
                 let r = r.on_hover_cursor(CursorIcon::PointingHand);
@@ -1135,7 +1164,7 @@ impl Session {
             heading(ui, "Adjust Color", 15.0, t.text);
             let row = |ui: &mut Ui, name: &str, v: &mut i32, ends: (i32, i32), unit: &str, rainbow| {
                 ui.horizontal(|ui| {
-                    ui.add_sized([44.0, 18.0], Label::new(RichText::new(name).size(10.8).color(t.muted)).halign(Align::Min));
+                    word(ui, &t, name, 44.0);
                     range(ui, &t, name, v, ends, [190.0, 5.0, 13.0], rainbow);
                     number(ui, v, ends);
                     ui.label(RichText::new(unit).size(10.8).color(t.muted));
@@ -1147,7 +1176,7 @@ impl Session {
             row(ui, "Bright", &mut a.bright, (-100, 100), "%", false);
             ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top() - 3.0, Stroke::new(1.0, t.line));
             ui.horizontal(|ui| {
-                ui.add_sized([44.0, 24.0], Label::new(RichText::new("Colour").size(10.8).color(t.muted)).halign(Align::Min));
+                word(ui, &t, "Colour", 44.0);
                 let [r, g, b] = &mut a.tint;
                 let mut rgb = [*r, *g, *b];
                 if ui.color_edit_button_srgb(&mut rgb).changed() {
@@ -1163,7 +1192,7 @@ impl Session {
             row(ui, "Amount", &mut a.amount, (0, 100), "%", false);
             label(ui, "Recolours the texture to that colour and keeps its shading. 0% leaves the colours alone; the Hue/Sat/Bright rows above then shift the result.", 10.5, t.muted);
             label(ui, "Live preview — applies this to the active layer (inside the selection if one exists). Numbers carry over as you switch textures.", 10.5, t.muted);
-            let done = actions(ui, &t, &["Reset", "Cancel (Esc)", &format!("{} Apply (Enter)", icon::CHECK)]);
+            let done = actions(ui, &t, &["Reset", "Cancel (Esc)", "✓ Apply (Enter)"]);
             done.or(ui.input(|i| i.key_pressed(Key::Enter)).then_some(2))
         });
         if modal.inner == Some(0) {
@@ -1204,8 +1233,8 @@ impl Session {
             text_box(ui, &mut folder, "").labelled_by(l.id);
             let l = label(ui, "File name", 12.0, t.muted);
             text_box(ui, &mut name, "").labelled_by(l.id);
-            let done = ui.horizontal(|ui| (button(ui, &t, "Save", true).clicked(), button(ui, &t, "Cancel", false).clicked())).inner;
-            (done.0 || ui.input(|i| i.key_pressed(Key::Enter)), done.1)
+            let done = answer_buttons(ui, &t, &["Save", "Cancel"]);
+            (done == Some(0) || ui.input(|i| i.key_pressed(Key::Enter)), done == Some(1))
         });
         if modal.inner.0 {
             self.save_as(cx, &folder, &name);
