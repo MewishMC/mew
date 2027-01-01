@@ -397,6 +397,11 @@ fn resize_edges(ui: &Ui) {
 }
 
 impl eframe::App for Mew {
+    // Runs while minimised too, so the editor's saves go on and closing the window waits for them.
+    fn logic(&mut self, _: &Context, _: &mut eframe::Frame) {
+        self.editor.tick(&mut self.cx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _: &mut eframe::Frame) {
         let dark = self.cx.settings.text("theme") != "light";
         self.cx.look = self.painter.look(ui.ctx(), dark, &self.cx.appearance);
