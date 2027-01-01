@@ -81,7 +81,11 @@ fn version_text(v: &Value) -> String {
         Value::Null => String::new(),
         other => other.to_string(),
     };
-    v.as_array().map_or(String::new(), |a| a.iter().map(part).collect::<Vec<_>>().join("."))
+    match v {
+        Value::Array(a) => a.iter().map(part).collect::<Vec<_>>().join("."),
+        Value::String(s) => s.clone(),
+        _ => String::new(),
+    }
 }
 
 /// Reads each part's leading number and counts anything else as 0, like the current app's parseInt.
@@ -94,6 +98,19 @@ fn parse_version(text: &str) -> Value {
         if part.starts_with('-') { -n } else { n }
     };
     text.trim().split('.').map(number).collect::<Vec<_>>().into()
+}
+
+/// The version to save: an untouched one exactly as it was, and an edited one in the style of the old, text or list.
+fn version_value(old: &Value, text: &str) -> Value {
+    if text.trim().is_empty() {
+        parse_version(text)
+    } else if text == version_text(old) {
+        old.clone()
+    } else if old.is_string() {
+        text.trim().into()
+    } else {
+        parse_version(text)
+    }
 }
 
 /// A manifest typed as JSON, when it is valid and an object.
@@ -115,11 +132,13 @@ struct Module {
     desc: String,
     uuid: String,
     version: String,
+    /// The module as it was read, with the fields the form does not show.
+    old: Map<String, Value>,
 }
 
 impl Default for Module {
     fn default() -> Self {
-        Self { kind: "resources".into(), desc: String::new(), uuid: String::new(), version: "1.0.0".into() }
+        Self { kind: "resources".into(), desc: String::new(), uuid: String::new(), version: "1.0.0".into(), old: Map::new() }
     }
 }
 
@@ -141,6 +160,7 @@ impl Form {
             desc: text(m, "description"),
             uuid: text(m, "uuid"),
             version: or(version_text(&m["version"]), "1.0.0"),
+            old: m.as_object().cloned().unwrap_or_default(),
         }).collect();
         if modules.is_empty() {
             modules.push(Module::default());
@@ -168,13 +188,10 @@ impl Form {
         h["name"] = self.name.trim().into();
         h["description"] = self.desc.clone().into();
         h["uuid"] = self.uuid.trim().into();
-        h["version"] = parse_version(&self.version);
-        h["min_engine_version"] = parse_version(&self.engine);
-        let old = m.get("modules").and_then(Value::as_array).cloned().unwrap_or_default();
-        // Rows can only be matched to the old modules while there are equally many.
-        let keep = old.len() == self.modules.len();
-        let modules = self.modules.iter().enumerate().map(|(i, row)| {
-            let mut m: Map<String, Value> = old.get(i).filter(|_| keep).and_then(Value::as_object).cloned().unwrap_or_default();
+        h["version"] = version_value(&h["version"], &self.version);
+        h["min_engine_version"] = version_value(&h["min_engine_version"], &self.engine);
+        let modules = self.modules.iter().map(|row| {
+            let mut m = row.old.clone();
             m.insert("type".into(), or(row.kind.clone(), "resources").into());
             if row.desc.is_empty() {
                 m.shift_remove("description");
@@ -182,7 +199,8 @@ impl Form {
                 m.insert("description".into(), row.desc.clone().into());
             }
             m.insert("uuid".into(), row.uuid.trim().into());
-            m.insert("version".into(), parse_version(&row.version));
+            let version = version_value(row.old.get("version").unwrap_or(&Value::Null), &row.version);
+            m.insert("version".into(), version);
             Value::from(m)
         });
         let modules: Vec<Value> = modules.filter(|m| m["uuid"] != "").collect();
@@ -1152,17 +1170,28 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_module_count_rebuilds_the_modules() {
+    fn adding_and_removing_modules_keeps_the_others_whole() {
         let m = sample();
         let mut f = Form::read(&m);
         f.modules.push(Module { uuid: "m3".into(), ..Default::default() });
         // Without a UUID a row is left out.
         f.modules.push(Module::default());
         let e = f.write(&m);
-        assert_eq!(e["modules"].as_array().unwrap().len(), 3);
-        assert_eq!(e["modules"][0], json!({ "type": "script", "description": "x", "uuid": "m1", "version": [1, 0, 0] }));
-        assert_eq!(e["modules"][2], json!({ "type": "resources", "uuid": "m3", "version": [1, 0, 0] }));
-        assert_eq!(e["capabilities"], m["capabilities"]);
+        assert_eq!(e["modules"], json!([m["modules"][0], m["modules"][1], { "type": "resources", "uuid": "m3", "version": [1, 0, 0] }]));
+        f.modules.remove(0);
+        assert_eq!(f.write(&m)["modules"][0], m["modules"][1]);
+    }
+
+    #[test]
+    fn versions_keep_their_style() {
+        let m = json!({ "format_version": 3, "header": { "name": "A", "description": "", "uuid": "h", "version": "2.5.0", "min_engine_version": "1.21.0-beta" },
+            "modules": [{ "type": "data", "uuid": "m", "version": "2.5.0" }, { "type": "data", "uuid": "n", "version": [1, 0, "beta"] }] });
+        let mut f = Form::read(&m);
+        assert_eq!((f.version.as_str(), f.modules[0].version.as_str()), ("2.5.0", "2.5.0"));
+        assert_eq!(f.write(&m), m);
+        (f.version, f.engine, f.modules[1].version) = (" 2.6.0 ".into(), String::new(), "1.1.0".into());
+        let e = f.write(&m);
+        assert_eq!((&e["header"]["version"], &e["header"]["min_engine_version"], &e["modules"][1]["version"]), (&json!("2.6.0"), &json!([0]), &json!([1, 1, 0])));
     }
 
     #[test]
@@ -1174,12 +1203,12 @@ mod tests {
     }
 
     #[test]
-    fn versions_read_like_the_current_app() {
+    fn versions_are_read_leniently() {
         for (text, want) in [("1.2.3", json!([1, 2, 3])), (" 1.20.0-beta ", json!([1, 20, 0])), ("", json!([0])), ("1..x", json!([1, 0, 0])), ("-2.+3", json!([-2, 3]))] {
             assert_eq!(parse_version(text), want, "{text}");
         }
         assert_eq!(version_text(&json!([1, 2.5, "beta", null])), "1.3.beta.");
-        assert_eq!(version_text(&json!("1.2.3")), "");
+        assert_eq!(version_text(&json!("1.2.3")), "1.2.3");
     }
 
     #[test]
