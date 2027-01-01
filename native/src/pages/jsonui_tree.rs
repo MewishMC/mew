@@ -568,7 +568,7 @@ type Bags = HashMap<String, Map<String, Value>>;
 /// There is no game behind the preview, so only `property_bag` values and what follows from them are known.
 fn bind(root: &mut Node, notes: &mut Vec<String>) {
     let mut bags = Bags::new();
-    collect(root, &mut bags);
+    collect(root, true, &mut bags);
     // Bindings can read each other's targets; three rounds settle the chains found in real screens.
     for _ in 0..3 {
         spread(root, &mut bags);
@@ -598,15 +598,24 @@ fn read_outside(node: &Node, all: &Sources) -> bool {
     any(node, all, &inside)
 }
 
-fn collect(node: &Node, bags: &mut Bags) {
+/// Marks the bag of a toggle that can never be switched on.
+const STUCK: &str = "stuck";
+
+fn collect(node: &Node, seen: bool, bags: &mut Bags) {
     bags.entry(node.name.clone()).or_default();
+    let seen = seen && node.props.get("visible") != Some(&Value::Bool(false));
     if let Some(Value::Object(bag)) = node.props.get("property_bag") {
         bags.entry(node.name.clone()).or_default().extend(bag.clone());
     }
     if matches!(node.kind.as_str(), "toggle" | "dropdown") {
-        bags.entry(node.name.clone()).or_default().entry("#toggle_state").or_insert(checked(node).into());
+        let bag = bags.entry(node.name.clone()).or_default();
+        bag.entry("#toggle_state").or_insert(checked(node).into());
+        if seen && node.text("toggle_group_forced_index").is_some_and(|i| i.starts_with('$')) && node.number("toggle_group_default_selected") == Some(0.0) {
+            // Its place in the group never got a value.
+            bag.insert(STUCK.into(), true.into());
+        }
     }
-    node.children.iter().for_each(|c| collect(c, bags));
+    node.children.iter().for_each(|c| collect(c, seen, bags));
 }
 
 /// Without a game a toggle rests on "checked", unless it has a property bag that says otherwise.
@@ -635,7 +644,7 @@ fn views(node: &Node) -> impl Iterator<Item = (Option<&str>, &str, &str)> {
 }
 
 fn spread(node: &mut Node, bags: &mut Bags) {
-    let mut found = vec![];
+    let (mut found, mut switched) = (vec![], false);
     for (from, source, target) in views(node) {
         let from = from.unwrap_or(&node.name);
         let Some(bag) = bags.get(from).or(if from == node.name { node.props.get("property_bag").and_then(Value::as_object) } else { None }) else { continue };
@@ -646,10 +655,11 @@ fn spread(node: &mut Node, bags: &mut Bags) {
             bag.get(source).cloned()
         };
         if let Some(v) = v {
+            switched |= target == "#visible" && !bag.contains_key(STUCK);
             found.push((target.to_owned(), v));
         }
     }
-    node.switched |= found.iter().any(|f| f.0 == "#visible");
+    node.switched |= switched;
     if !found.is_empty() {
         let bag = node.props.entry("property_bag").or_insert_with(|| Map::new().into());
         if let Some(bag) = bag.as_object_mut() {
@@ -704,6 +714,8 @@ fn settle(node: &mut Node, notes: &mut Vec<String>, sources: &Sources) {
 fn show_state(node: &mut Node) {
     let shown = match node.kind.as_str() {
         "button" if node.props.get("enabled") == Some(&Value::Bool(false)) && node.props.contains_key("locked_control") => "locked_control",
+        // A disabled text box shows none of its boxes.
+        "edit_box" if node.props.get("enabled") == Some(&Value::Bool(false)) => "",
         "button" | "edit_box" | "slider_box" => "default_control",
         "toggle" | "dropdown" if checked(node) => "checked_control",
         "toggle" | "dropdown" => "unchecked_control",

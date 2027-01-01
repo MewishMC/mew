@@ -434,5 +434,34 @@ mod tests {
             r#"{ "g": { "type": "grid", "grid_dimensions": [2, 2], "grid_item_template": "t.cell" } }"#,
             &[[310.0, 192.0, 20.0, 16.0], [310.0, 192.0, 10.0, 8.0], [320.0, 192.0, 10.0, 8.0], [310.0, 200.0, 10.0, 8.0], [320.0, 200.0, 10.0, 8.0]],
         );
+        // Two cells fit 24 across and share what is left; without cells the room of one row stays.
+        let wraps = |max: u32| format!(
+            r#"{{ "g": {{ "type": "grid", "size": [24, "default"], "grid_rescaling_type": "horizontal", "maximum_grid_items": {max}, "grid_item_template": "t.cell" }} }}"#
+        );
+        check(&wraps(3), &[[308.0, 192.0, 24.0, 16.0], [310.0, 192.0, 10.0, 8.0], [320.0, 192.0, 10.0, 8.0], [310.0, 200.0, 10.0, 8.0]]);
+        check(&wraps(0), &[[308.0, 196.0, 24.0, 8.0]]);
+    }
+
+    #[test]
+    fn open_lists_stay_in_their_area() {
+        let list = |tall: u32| format!(
+            r#"{{ "area": {{ "type": "panel", "size": [100, 50], "controls": [
+                {{ "b": {{ "type": "dropdown", "size": [0, 0], "dropdown_area": "area", "dropdown_content_control": "list" }} }},
+                {{ "list": {{ "type": "panel", "size": [100, {tall}], "anchor_from": "bottom_left", "anchor_to": "top_left" }} }} ] }} }}"#
+        );
+        check(&list(20), &[[270.0, 175.0, 100.0, 50.0], [320.0, 200.0, 0.0, 0.0], [270.0, 205.0, 100.0, 20.0]]);
+        check(&list(70), &[[270.0, 175.0, 100.0, 50.0], [320.0, 200.0, 0.0, 0.0], [270.0, 165.0, 100.0, 70.0]]);
+    }
+
+    #[test]
+    fn a_full_stack_drops_what_matters_least() {
+        let stack = r#"{ "s": { "type": "stack_panel", "orientation": "horizontal", "use_priority": true, "size": [20, 5], "controls": [
+            { "a": { "type": "panel", "size": [15, 5] } }, { "b": { "type": "panel", "size": [4, 5], "priority": 2 } },
+            { "c": { "type": "panel", "size": [5, 5], "priority": 1 } } ] } }"#;
+        let ui = format!(r#"{{ "namespace": "t", "main": {{ "type": "screen", "controls": [ {stack} ] }} }}"#);
+        let (root, _) = catalog(&ui, None).build("t.main", &Default::default());
+        let root = root.unwrap();
+        let shown: Vec<bool> = place(&root, [640.0, 400.0]).iter().skip(2).map(|p| p.node.visible.get()).collect();
+        assert_eq!(shown, [true, false, true]);
     }
 }
