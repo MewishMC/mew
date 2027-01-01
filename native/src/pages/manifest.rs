@@ -1044,7 +1044,12 @@ fn icon_button(ui: &mut Ui, t: &Look, glyph: &str, name: &str) -> Response {
 }
 
 fn entry(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
-    ui.add(TextEdit::singleline(text).hint_text(hint).font(FontId::proportional(12.75)).desired_width(f32::INFINITY).margin(vec2(10.75, 8.0)).min_size(vec2(0.0, 36.1)).align(Align2::LEFT_CENTER))
+    // A line break in a one-line box would be drawn as a square.
+    let mut flat = |ui: &Ui, text: &dyn TextBuffer, _: f32| {
+        let text = text.as_str().replace(['\n', '\r'], " ");
+        ui.painter().layout_no_wrap(text, FontId::proportional(12.75), ui.visuals().text_color())
+    };
+    ui.add(TextEdit::singleline(text).layouter(&mut flat).hint_text(hint).font(FontId::proportional(12.75)).desired_width(f32::INFINITY).margin(vec2(10.75, 8.0)).min_size(vec2(0.0, 36.1)).align(Align2::LEFT_CENTER))
 }
 
 fn field(ui: &mut Ui, t: &Look, name: &str, control: impl FnOnce(&mut Ui) -> Response) {

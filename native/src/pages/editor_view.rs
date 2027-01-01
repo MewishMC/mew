@@ -353,13 +353,15 @@ impl Session {
     }
 
     fn options(&mut self, ui: &mut Ui, t: &Look) {
-        const BIG: [f32; 3] = [130.0, 5.0, 13.0];
+        let room = ui.available_width();
+        // In a narrow window the sliders shrink, so the zoom buttons keep their place.
+        let big = [((room - 365.0) / 2.0).clamp(50.0, 130.0), 5.0, 13.0];
         ui.horizontal(|ui| {
             ui.set_min_height(28.0);
             let say = |ui: &mut Ui, text: &str| ui.label(RichText::new(text).size(10.8).color(t.dim));
             let slide = |ui: &mut Ui, name: &str, v: &mut i32, ends, unit: &str| {
                 say(ui, name);
-                range(ui, t, name, v, ends, BIG, false);
+                range(ui, t, name, v, ends, big, false);
                 let (rect, _) = ui.allocate_exact_size(vec2(36.0, 16.0), Sense::hover());
                 ui.painter().text(rect.left_center(), Align2::LEFT_CENTER, format!("{v}{unit}"), bold(10.8), t.text2);
                 ui.add_space(9.0);
@@ -378,7 +380,13 @@ impl Session {
                     });
                     ui.add_space(9.0);
                 }
-                Tool::Select => _ = say(ui, "Selection active — edits apply only inside it"),
+                Tool::Select => {
+                    let text = RichText::new("Selection active — edits apply only inside it").size(10.8).color(t.dim);
+                    ui.scope(|ui| {
+                        ui.set_max_width((room - 310.0).max(60.0));
+                        ui.add(Label::new(text).truncate());
+                    });
+                }
                 _ => {}
             }
             slide(ui, "Opacity", &mut self.opacity, (0, 100), "%");
@@ -683,7 +691,9 @@ impl Session {
         if self.doc().is_none() {
             let p = ui.painter();
             p.text(room.center() - vec2(0.0, 18.0), Align2::CENTER_CENTER, icon::IMAGE, FontId::proportional(36.0), t.muted);
-            p.text(room.center() + vec2(0.0, 20.0), Align2::CENTER_CENTER, "Select a texture on the right, or pick an open tab at the bottom.", FontId::proportional(12.7), t.muted);
+            let mut job = text::LayoutJob::simple("Select a texture on the right, or pick an open tab at the bottom.".into(), FontId::proportional(12.7), t.muted, room.width() - 20.0);
+            job.halign = Align::Center;
+            p.galley(pos2(room.center().x, room.center().y + 11.0), p.layout_job(job), t.muted);
             return;
         }
         let Some(art) = self.art() else {

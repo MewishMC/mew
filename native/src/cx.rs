@@ -428,4 +428,21 @@ mod tests {
         assert_eq!((p.percent, p.total, p.completed), (50.0, 4, 2));
         assert_eq!(p.packs, [("a.zip".to_owned(), false), ("b.zip".to_owned(), false)]);
     }
+
+    #[test]
+    fn a_pasted_link_starts_once() {
+        let (ctx, mut link, mut started) = (Context::default(), String::new(), vec![]);
+        for step in 0..7 {
+            let mut raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(400.0, 100.0))), focused: true, ..Default::default() };
+            let at = pos2(200.0, 20.0);
+            match step {
+                1 => raw.events.push(egui::Event::PointerMoved(at)),
+                2 | 3 => raw.events.push(egui::Event::PointerButton { pos: at, button: PointerButton::Primary, pressed: step == 2, modifiers: Modifiers::NONE }),
+                4 => raw.events.push(egui::Event::Paste(" https://x.y/z ".into())),
+                _ => {}
+            }
+            ctx.run_ui(raw, |ui| started.extend(link_box(ui, &mut link, "hint"))).textures_delta.clear();
+        }
+        assert_eq!(started, ["https://x.y/z"]);
+    }
 }

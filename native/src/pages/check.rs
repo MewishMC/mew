@@ -246,7 +246,7 @@ impl Page {
                         ui.add_space(5.0);
                         label(ui, "Pick a pack to see why it is not working.", 12.75, t.muted);
                         ui.add_space(7.5);
-                        ui.set_max_width(320.0);
+                        ui.set_max_width(ui.available_width().min(320.0));
                         label(ui, "Nothing is uploaded anywhere. The pack is read on this computer.", 10.8, t.faint);
                     });
                 }
