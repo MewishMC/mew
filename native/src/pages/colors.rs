@@ -1,7 +1,6 @@
 //! Colour picker: the native version of the colour panel in RecolorEditor.vue.
-use crate::look::*;
+use crate::{icon, look::*};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 
 type Rgb = [u8; 3];
 type Hsv = [f64; 3];
@@ -213,7 +212,7 @@ impl Panel {
         ui.painter().rect_filled(rect, 4, t.button_edge);
         ui.painter().rect_filled(if down { face } else { face.with_max_y(face.max.y - 3.0) }, 2, fill);
         let drop = vec2(0.0, if down { 2.0 } else { 0.0 });
-        ui.painter().text(rect.center() + drop, Align2::CENTER_CENTER, icon::ARROWS_VERTICAL, FontId::proportional(14.0), t.button_text);
+        ui.painter().text(rect.center() + drop, Align2::CENTER_CENTER, icon::ARROWS_UP_DOWN, FontId::proportional(14.0), t.button_text);
         focus_ring(ui, t, rect, 4.0, &r);
         if r.on_hover_text("Swap colors (X)").clicked() {
             self.swap();
@@ -273,7 +272,7 @@ impl Panel {
         self.palette(ui, t);
         ui.add_space(23.0);
         ui.horizontal(|ui| {
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| button(ui, t, &format!("{} Close", icon::X), false).clicked()).inner
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| button(ui, t, &format!("{} Close", icon::XMARK), false).clicked()).inner
         }).inner
     }
 
@@ -302,7 +301,7 @@ impl Panel {
         let r = press(ui, rect, "swap", "Swap colors (X)");
         let (fill, color) = if r.hovered() { (t.hover3, t.text2) } else { (t.hover, t.muted) };
         ui.painter().rect(rect, 4, fill, Stroke::new(1.0, t.track), StrokeKind::Inside);
-        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::ARROWS_VERTICAL, FontId::proportional(12.0), color);
+        ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::ARROWS_UP_DOWN, FontId::proportional(12.0), color);
         focus_ring(ui, t, rect, 4.0, &r);
         if r.on_hover_text("Swap colors (X)").clicked() {
             self.swap();
@@ -367,7 +366,7 @@ impl Panel {
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 9.0;
-                let text = if self.more { format!("Less {}", icon::CARET_UP) } else { format!("More {}", icon::CARET_DOWN) };
+                let text = if self.more { format!("Less {}", icon::CHEVRON_UP) } else { format!("More {}", icon::CHEVRON_DOWN) };
                 self.more ^= button(ui, t, &text, false).clicked();
                 let (rect, r) = ui.allocate_exact_size(Vec2::splat(36.0), Sense::hover());
                 ui.painter().rect(rect, 7, solid(self.color()), Stroke::new(1.0, t.track), StrokeKind::Inside);
@@ -654,7 +653,7 @@ mod tests {
             frame(&mut p, &ctx, key(Key::Tab));
         }
         assert_eq!(p.hsv, [70.0, 100.0, 59.0]);
-        click(&mut p, &ctx, &format!("{} Close", icon::X), Vec2::ZERO, left);
+        click(&mut p, &ctx, &format!("{} Close", icon::XMARK), Vec2::ZERO, left);
         assert!(!p.is_open());
     }
 }

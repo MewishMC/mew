@@ -113,7 +113,7 @@ pub fn dialog(ui: &Ui, t: &Look, id: &str, width: f32, title: &str, body: impl F
         ui.set_width(width);
         ui.spacing_mut().item_spacing.y = 0.0;
         let (head, _) = ui.allocate_exact_size(vec2(width, 57.0), Sense::hover());
-        ui.painter().text(head.left_center() + vec2(15.0, 0.0), Align2::LEFT_CENTER, title, bold(14.25), t.text);
+        ui.painter().text(head.left_center() + vec2(15.0, 0.0), Align2::LEFT_CENTER, title, semi(14.25), t.text);
         let at = Rect::from_center_size(head.right_center() - vec2(31.0, 0.0), Vec2::splat(32.0));
         close = icon_button(ui, at, CROSS, "Close", plain(t)).clicked();
         ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(1.0, t.track));

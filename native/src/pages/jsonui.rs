@@ -14,10 +14,9 @@
 //! here do the same job with our own code, checked against that module's boxes and pictures. Like there, no game font
 //! is loaded, so text shows as bars, and data the game would fill in stays empty.
 use super::{jsonui_layout::place, jsonui_paint::*, jsonui_parse::*, jsonui_tree::*};
-use crate::{backend::*, cx::*, look::*};
+use crate::{icon, backend::*, cx::*, look::*};
 use base64::{Engine, prelude::BASE64_STANDARD};
 use eframe::egui::{self, *};
-use egui_phosphor::fill as icon;
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashSet,
@@ -484,7 +483,7 @@ impl Page {
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 5.0;
-                    ui.label(RichText::new(icon::TEXT_ALIGN_LEFT).size(13.0).color(t.accent));
+                    ui.label(RichText::new(icon::BARS_STAGGERED).size(13.0).color(t.accent));
                     ui.label(RichText::new("UI Renderer").font(bold(12.0)).color(t.text));
                 });
                 ui.set_max_width(270f32.min(ui.available_width() * 0.25));
@@ -499,7 +498,7 @@ impl Page {
                 r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, *on, text));
                 r.changed()
             };
-            check(ui, &mut self.only_pack, icon::FUNNEL, "Pack only", "Show only screens this pack defines");
+            check(ui, &mut self.only_pack, icon::FILTER, "Pack only", "Show only screens this pack defines");
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let status = if self.status.is_empty() { "Ready" } else { &self.status };
                 let room = ui.available_width();
@@ -507,7 +506,7 @@ impl Page {
                     ui.set_max_width(300f32.min(room * 0.4));
                     ui.add(Label::new(RichText::new(status).size(10.2).color(t.muted)).truncate());
                 });
-                if small(ui, &t, icon::TRASH, "Delete cached vanilla files", 9.75).clicked() {
+                if small(ui, &t, icon::TRASH_CAN, "Delete cached vanilla files", 9.75).clicked() {
                     self.clearing = cx.call("ClearVanillaCache", json!([]));
                 }
                 let text = if self.cache_text.is_empty() { "Vanilla status…" } else { &self.cache_text };
@@ -519,7 +518,7 @@ impl Page {
                 if self.downloading {
                     ui.add(Spinner::new().size(10.0).color(t.muted));
                 }
-                reload = check(ui, &mut self.vanilla, icon::STACK, "Vanilla base", "Render on top of vanilla Bedrock UI definitions");
+                reload = check(ui, &mut self.vanilla, icon::LAYER_GROUP, "Vanilla base", "Render on top of vanilla Bedrock UI definitions");
             });
         });
         if reload {
@@ -681,10 +680,10 @@ impl Page {
             if press(ui, icon::PLUS, "Zoom in") {
                 self.zoom_at(1.25, Vec2::ZERO);
             }
-            if press(ui, icon::ARROWS_IN, "Fit to view") {
+            if press(ui, icon::COMPRESS, "Fit to view") {
                 self.adjusted = false;
             }
-            if press(ui, icon::CROSSHAIR, "Actual size") {
+            if press(ui, icon::CROSSHAIRS, "Actual size") {
                 (self.zoom, self.pan, self.adjusted) = (1.0, Vec2::ZERO, true);
             }
         });

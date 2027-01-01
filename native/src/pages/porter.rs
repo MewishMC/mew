@@ -1,8 +1,7 @@
 //! Pack Porter and Multi-Pack Porter.
-use crate::{MULTI, PORTER, backend::*, cx::*, look::*};
+use crate::{icon, MULTI, PORTER, backend::*, cx::*, look::*};
 use chrono::{DateTime, Local};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -195,7 +194,7 @@ impl Multi {
                     pack_list(ui, cx, 184.0);
                     ui.add_space(11.0);
                     ui.with_layout(Layout::right_to_left(Align::TOP), |ui| {
-                        if button_in(ui, &t, &format!("{} Cancel", icon::PROHIBIT), false, 12.75, vec2(15.0, 7.5), None).clicked() {
+                        if button_in(ui, &t, &format!("{} Cancel", icon::BAN), false, 12.75, vec2(15.0, 7.5), None).clicked() {
                             cx.cancel_job();
                             self.link.clear();
                         }

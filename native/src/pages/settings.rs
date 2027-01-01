@@ -1,6 +1,5 @@
-use crate::{backend::*, cx::*, look::*};
+use crate::{icon, backend::*, cx::*, look::*};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use serde_json::{Value, json};
 
 #[derive(Default)]
@@ -25,17 +24,20 @@ pub fn row(ui: &mut Ui, t: &Look, name: &str, desc: &str, control: impl FnOnce(&
 }
 
 pub fn title(ui: &mut Ui, t: &Look, name: &str, desc: &str) {
-    ui.spacing_mut().item_spacing.y = 2.0;
-    ui.add(Label::new(RichText::new(name).font(bold(12.75)).color(t.text).line_height(Some(19.0))).wrap());
+    ui.spacing_mut().item_spacing.y = 2.25;
+    subhead(ui, name, 12.75, t.text);
     para(ui, desc, 11.25, t.dim, 1.45);
 }
 
 /// The space around one setting, which lights up under the pointer.
 fn item(ui: &mut Ui, t: &Look, body: impl FnOnce(&mut Ui)) {
     let back = ui.painter().add(Shape::Noop);
-    let rect = Frame::new().inner_margin(Margin::symmetric(0, 10)).show(ui, |ui| {
+    let rect = ui.scope(|ui| {
         ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 0.0;
+        ui.add_space(10.5);
         body(ui);
+        ui.add_space(10.5);
     }).response.rect;
     if ui.rect_contains_pointer(rect) {
         ui.painter().set(back, Shape::rect_filled(rect.expand2(vec2(8.0, 0.0)), 8, t.hover));
@@ -153,9 +155,10 @@ impl Settings {
             self.clearing = cx.call("ClearCache", json!([]));
         }
 
-        page_at(ui, 900.0, true, 18.0, |ui, width| {
+        page_at(ui, 900.0, true, 12.75, |ui, width| {
             ui.spacing_mut().item_spacing.y = 13.5;
-            card(ui, &t, &format!("{}  Import & Output", icon::DOWNLOAD_SIMPLE), width, |ui| {
+            ui.spacing_mut().item_spacing.y = 13.5;
+            card(ui, &t, &format!("{}  Import & Output", icon::DOWNLOAD), width, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 switch(ui, cx, "autoImport", "Auto-Import to Bedrock", "Automatically import ported packs into Minecraft's resource_packs folder");
                 rule(ui, &t);
@@ -184,7 +187,7 @@ impl Settings {
                     }
                 }
             });
-            card(ui, &t, &format!("{}  Pack Content", icon::PACKAGE), width, |ui| {
+            card(ui, &t, &format!("{}  Pack Content", icon::BOX_OPEN), width, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let saved = cx.settings.text("manifestDescription");
                 if field(ui, &t, "Manifest Description", "Custom description injected into all ported pack manifests", "Leave empty to skip", &mut self.description, saved) {
@@ -202,7 +205,7 @@ impl Settings {
                 folder(ui, cx, "packCachePath", "Pack Cache Path", "Where the Pack Editor finds cached packs. Default: %LOCALAPPDATA%\\Temp\\Minecraft Bedrock\\minecraftpe\\packcache\\resource. Set this for custom clients with different paths.", "Default (Minecraft Bedrock pack cache)");
                 rule(ui, &t);
                 item(ui, &t, |ui| row(ui, &t, "Clear Cache", "Delete recent packs history and temporary files", |ui| {
-                    if button(ui, &t, &format!("{} Clear Cache", icon::TRASH), false).clicked() {
+                    if button(ui, &t, &format!("{} Clear Cache", icon::TRASH_CAN), false).clicked() {
                         cx.ask("Clear Cache?", "This will delete recent packs history and temporary files. Settings will not be affected.", "Clear", "clear-cache");
                     }
                 }));

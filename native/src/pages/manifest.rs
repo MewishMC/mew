@@ -1,7 +1,6 @@
 //! Manifest: the native version of ManifestTool.vue.
-use crate::{backend::*, cx::*, look::*};
+use crate::{icon, backend::*, cx::*, look::*};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use serde_json::{Map, Value, json};
 use std::{collections::VecDeque, path::PathBuf};
 
@@ -284,15 +283,15 @@ impl Page {
             self.confirmed(cx);
         }
 
-        let area = ui.max_rect().shrink2(vec2(9.0, 13.0));
-        let shell = Rect::from_center_size(area.center(), vec2(area.width().min(1080.0), area.height()));
+        let area = whole(ui);
+        let shell = Rect::from_center_size(area.center(), vec2(area.width().min(1180.0), area.height()));
         ui.scope_builder(UiBuilder::new().max_rect(shell), |ui| {
             panel(ui, &t, shell.width(), Margin::ZERO, |ui| {
                 ui.set_min_height(shell.height());
                 self.toolbar(ui, cx, shell);
             });
         });
-        let body = Rect::from_min_max(shell.min + vec2(22.0, 54.0), shell.max - vec2(22.0, 22.0));
+        let body = Rect::from_min_max(shell.min + vec2(24.5, 60.5), shell.max - vec2(24.5, 24.5));
         let (list, editor) = body.split_left_right_at_x(body.left() + 280.0);
         for (rect, is_list) in [(list, true), (editor.with_min_x(editor.left() + 15.0), false)] {
             ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| {
@@ -599,17 +598,15 @@ impl Page {
     fn toolbar(&mut self, ui: &mut Ui, cx: &mut Cx, shell: Rect) {
         let t = cx.look;
         let count = self.packs.len();
-        strip(ui, &t, "");
-        let mid = shell.top() + 18.0;
-        let end = spaced(ui, pos2(shell.left() + 16.0, mid), &format!("{}  MANIFEST", icon::FILE_TEXT), bold(12.0), Color32::WHITE, 1.4);
-        let galley = ui.painter().layout_no_wrap(format!("{count} pack{}", if count == 1 { "" } else { "s" }), bold(10.5), Color32::WHITE);
-        let pill = Rect::from_min_size(pos2(end + 9.0, mid - 9.0), vec2(galley.size().x + 16.0, 18.0));
-        ui.painter().rect_stroke(pill, 9, Stroke::new(1.0, Color32::from_white_alpha(115)), StrokeKind::Inside);
-        ui.painter().galley(pill.center() - galley.size() / 2.0, galley, Color32::WHITE);
-        let right = Rect::from_min_max(pos2(pill.right(), shell.top()), pos2(shell.right() - 16.0, shell.top() + 36.0));
+        tall_strip(ui, &t, 45.6);
+        let mid = shell.top() + 21.8;
+        let end = spaced(ui, pos2(shell.left() + 17.0, mid), icon::FILE_LINES, FontId::proportional(12.0), Color32::WHITE, 0.0);
+        let end = spaced(ui, pos2(end + 10.5, mid), "MANIFEST", bold(12.0), Color32::WHITE, 1.44);
+        let end = pill(ui, pos2(end + 11.4, mid), &format!("{count} pack{}", if count == 1 { "" } else { "s" }));
+        let right = Rect::from_min_max(pos2(end, shell.top()), pos2(shell.right() - 17.0, shell.top() + 43.6));
         ui.scope_builder(UiBuilder::new().max_rect(right).layout(Layout::right_to_left(Align::Center)), |ui| {
             ui.add_enabled_ui(!self.busy(), |ui| {
-                if button(ui, &t, "+ Make New Manifest", true).clicked() {
+                if button_font(ui, &t, &format!("{} Make New Manifest", icon::PLUS), true, semi(10.8), vec2(9.0, 1.7), None).clicked() {
                     self.template(cx, Item::installed("", "New pack", "New Pack"), "will be created from this manifest");
                 }
             });
@@ -620,18 +617,18 @@ impl Page {
         let t = cx.look;
         ui.spacing_mut().item_spacing.y = 0.0;
         let width = ui.available_width();
-        Frame::new().inner_margin(Margin { left: 9, right: 9, top: 9, bottom: 0 }).show(ui, |ui| ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 5.0;
+        Frame::new().inner_margin(Margin { left: 9, right: 9, top: 10, bottom: 0 }).show(ui, |ui| ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.25;
             for (tab, name) in [(Source::Installed, "Installed"), (Source::Cache, "Pack Cache"), (Source::Upload, "Upload")] {
-                if tab_button(ui, &t, name, self.tab == tab, (width - 28.0) / 3.0) {
+                if tab_button(ui, &t, name, self.tab == tab, (width - 28.5) / 3.0) {
                     self.tab = tab;
                 }
             }
         }));
         if self.tab != Source::Upload {
-            Frame::new().inner_margin(Margin { left: 9, right: 9, top: 9, bottom: 5 }).show(ui, |ui| {
-                let margin = Margin { left: 24, right: 28, top: 5, bottom: 5 };
-                let edit = ui.add(TextEdit::singleline(&mut self.query).hint_text("Search packs...").desired_width(f32::INFINITY).margin(margin));
+            Frame::new().inner_margin(Margin { left: 9, right: 9, top: 9, bottom: 6 }).show(ui, |ui| {
+                let margin = Margin { left: 26, right: 30, top: 8, bottom: 8 };
+                let edit = ui.add(TextEdit::singleline(&mut self.query).hint_text(RichText::new("Search packs...").size(12.0)).font(FontId::proportional(12.0)).desired_width(f32::INFINITY).margin(margin).min_size(vec2(0.0, 34.0)).align(Align2::LEFT_CENTER));
                 ui.painter().text(edit.rect.left_center() + vec2(13.0, 0.0), Align2::CENTER_CENTER, icon::MAGNIFYING_GLASS, FontId::proportional(12.0), t.muted);
                 if !self.query.is_empty() {
                     let spot = Rect::from_center_size(edit.rect.right_center() - vec2(14.0, 0.0), Vec2::splat(20.0));
@@ -759,9 +756,10 @@ impl Page {
         let t = cx.look;
         if self.manifest.is_none() {
             ui.vertical_centered(|ui| {
-                ui.add_space((ui.available_height() / 2.0 - 45.0).max(0.0));
-                ui.label(RichText::new(icon::IDENTIFICATION_CARD).size(36.0).color(t.muted));
-                label(ui, "Select a pack to view or edit its manifest, or click \"Make New Manifest\".", 12.8, t.muted);
+                ui.add_space((ui.available_height() / 2.0 - 34.0).max(0.0));
+                ui.spacing_mut().item_spacing.y = 9.0;
+                ui.label(RichText::new(icon::ID_CARD).size(36.0).line_height(Some(36.0)).color(t.dim));
+                label(ui, "Select a pack to view or edit its manifest, or click \"Make New Manifest\".", 15.0, t.dim);
             });
             return;
         }
@@ -814,7 +812,7 @@ impl Page {
             self.toggle_advanced(cx);
         }
         ui.add_enabled_ui(!self.advanced || !self.raw.is_empty(), |ui| {
-            if button(ui, &t, &format!("{} Regenerate UUIDs", icon::DICE_FIVE), false).clicked() {
+            if button(ui, &t, &format!("{} Regenerate UUIDs", icon::DICE), false).clicked() {
                 self.regenerate_all(cx);
             }
         });
@@ -893,7 +891,7 @@ impl Page {
     fn json_editor(&mut self, ui: &mut Ui, t: &Look) {
         ui.spacing_mut().item_spacing.y = 6.0;
         let name = ui.horizontal(|ui| {
-            let name = heading(ui, "MANIFEST.JSON", 10.8, t.text2);
+            let name = subhead(ui, "MANIFEST.JSON", 10.8, t.text2);
             label(ui, "edit as JSON", 10.8, t.muted);
             name.id
         }).inner;
@@ -919,7 +917,7 @@ fn empty(ui: &mut Ui, t: &Look, text: &str) {
 }
 
 fn tab_button(ui: &mut Ui, t: &Look, name: &str, active: bool, width: f32) -> bool {
-    let (rect, r) = ui.allocate_exact_size(vec2(width, 29.0), Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(width, 30.2), Sense::click());
     r.widget_info(|| WidgetInfo::selected(Role::Button, true, active, name));
     let hot = r.hovered() || r.has_focus();
     let (fill, edge, color) = match (active, hot) {
@@ -929,7 +927,8 @@ fn tab_button(ui: &mut Ui, t: &Look, name: &str, active: bool, width: f32) -> bo
     };
     let edge = if r.has_focus() { t.accent_light } else { edge };
     ui.painter().rect(rect, 4, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
-    ui.painter().text(rect.center(), Align2::CENTER_CENTER, name.to_uppercase(), bold(10.8), color);
+    let wide = ui.painter().layout_no_wrap(name.to_uppercase(), semi(10.8), color).size().x + 0.32 * name.len() as f32;
+    spaced(ui, rect.center() - vec2(wide / 2.0, 0.0), &name.to_uppercase(), semi(10.8), color, 0.32);
     r.on_hover_cursor(CursorIcon::PointingHand).clicked()
 }
 
@@ -942,7 +941,7 @@ fn cache_head(ui: &mut Ui, t: &Look, c: &Cache) {
 }
 
 fn pack_row(ui: &mut Ui, t: &Look, p: &mut Pack, active: bool, rule: bool) -> Response {
-    let height = if p.desc.is_empty() { 58.0 } else { 71.0 };
+    let height = if p.desc.is_empty() { 61.0 } else { 79.5 };
     let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     r.widget_info(|| WidgetInfo::selected(Role::Button, true, active, &p.item.display));
     if !ui.is_rect_visible(rect) {
@@ -973,25 +972,25 @@ fn pack_row(ui: &mut Ui, t: &Look, p: &mut Pack, active: bool, rule: bool) -> Re
         painter.add(epaint::RectShape::filled(spot, 8, Color32::WHITE).with_texture(tex.id(), uv));
     } else {
         painter.rect_filled(spot, 8, t.hover);
-        painter.text(spot.center(), Align2::CENTER_CENTER, icon::PACKAGE, FontId::proportional(16.0), t.muted);
+        painter.text(spot.center(), Align2::CENTER_CENTER, icon::BOX, FontId::proportional(16.0), t.muted);
     }
     painter.rect_stroke(spot, 8, Stroke::new(1.0, t.line), StrokeKind::Inside);
 
-    let room = rect.right() - 10.0 - spot.right() - 9.0 - if p.item.source == Source::Upload { 42.0 } else { 0.0 };
-    let mut at = spot.right_top() + vec2(9.0, -1.0);
+    let room = rect.right() - 6.0 - spot.right() - 9.0 - if p.item.source == Source::Upload { 42.0 } else { 0.0 };
+    let mut at = spot.right_top() + vec2(9.0, 0.7);
     let line = |text: &str, font: FontId, color: Color32| {
         // One line only, however the pack's description is written.
         WidgetText::from(RichText::new(text.replace('\n', " ")).font(font).color(color)).into_galley(ui, Some(TextWrapMode::Truncate), room, FontSelection::Default)
     };
-    painter.galley(at, line(&p.item.display, bold(12.3), t.text), t.text);
-    at.y += 19.0;
+    painter.galley(at, line(&tidy(&p.item.display), semi(12.3), t.text), t.text);
+    at.y += 21.0;
     if !p.desc.is_empty() {
-        painter.galley(at, line(&p.desc, FontId::proportional(10.8), t.muted), t.muted);
-        at.y += 17.0;
+        painter.galley(at, line(&tidy(&p.desc), FontId::proportional(10.8), t.dim), t.dim);
+        at.y += 18.5;
     }
     let (color, back, edge) = if p.warn { (WARN, WARN.gamma_multiply(0.12), WARN.gamma_multiply(0.4)) } else { (t.accent_light, t.accent_soft, t.accent.gamma_multiply(0.5)) };
-    let badge = line(&p.badge, bold(9.9), color);
-    let pill = Rect::from_min_size(at, badge.size() + vec2(16.0, 4.0));
+    let badge = line(&p.badge, semi(9.9), color);
+    let pill = Rect::from_min_size(at, vec2(badge.size().x + 17.0, 19.8));
     painter.rect(pill, pill.height() / 2.0, back, Stroke::new(1.0, edge), StrokeKind::Inside);
     painter.galley(pill.center() - badge.size() / 2.0, badge, color);
     r.on_hover_cursor(CursorIcon::PointingHand)
@@ -1013,9 +1012,7 @@ fn upload_zone(ui: &mut Ui, t: &Look, chosen: Option<&(PathBuf, String)>) -> Opt
     let hot = zone.hovered() || zone.has_focus() || ui.input(|i| !i.raw.hovered_files.is_empty());
     let p = ui.painter();
     p.rect_filled(rect, 8, if hot { t.accent_soft } else { t.input });
-    let r = rect.shrink(1.0);
-    let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    p.extend(Shape::dashed_line(&corners, Stroke::new(2.0, if hot { t.accent } else { t.strong }), 7.0, 5.0));
+    p.extend(dashes(rect, if hot { t.accent } else { t.strong }));
     if let Some((path, size)) = chosen {
         ui.scope_builder(UiBuilder::new().max_rect(rect.shrink2(vec2(15.0, 0.0))), |ui| {
             Sides::new().height(rect.height()).shrink_left().truncate().show(
@@ -1048,7 +1045,7 @@ fn field(ui: &mut Ui, t: &Look, name: &str, control: impl FnOnce(&mut Ui) -> Res
     let mut job = text::LayoutJob::default();
     let (name, star) = name.split_once('*').map_or((name, ""), |(n, _)| (n, "*"));
     for (text, color) in [(name, t.text2), (star, t.accent)] {
-        job.append(&text.to_uppercase(), 0.0, TextFormat { font_id: bold(10.8), color, extra_letter_spacing: 0.3, ..Default::default() });
+        job.append(&text.to_uppercase(), 0.0, TextFormat { font_id: semi(10.8), color, extra_letter_spacing: 0.3, ..Default::default() });
     }
     let id = ui.add(Label::new(job).extend()).id;
     control(ui).labelled_by(id);
@@ -1064,7 +1061,7 @@ fn uuid_field(ui: &mut Ui, t: &Look, name: &str, uuid: &mut String) -> bool {
             ui.set_max_width(width);
             text_box(ui, uuid, "")
         }).inner;
-        clicked = icon_button(ui, t, icon::DICE_FIVE, "Regenerate UUID").clicked();
+        clicked = icon_button(ui, t, icon::DICE, "Regenerate UUID").clicked();
         edit
     }).inner);
     clicked
@@ -1078,7 +1075,7 @@ fn preview(ui: &mut Ui, t: &Look, json: &str) {
         let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), Sense::hover());
         ui.painter().rect_filled(rect, CornerRadius { nw: 10, ne: 10, sw: 0, se: 0 }, t.hover);
         ui.painter().hline(rect.x_range(), rect.bottom(), edge);
-        spaced(ui, rect.left_center() + vec2(12.0, 0.0), "MANIFEST.JSON PREVIEW", bold(10.8), t.text2, 0.3);
+        spaced(ui, rect.left_center() + vec2(12.0, 0.0), "MANIFEST.JSON PREVIEW", semi(10.8), t.text2, 0.3);
         ScrollArea::both().id_salt("preview").max_height(300.0).min_scrolled_height(300.0).auto_shrink([false, true]).show(ui, |ui| {
             Frame::new().inner_margin(12).show(ui, |ui| ui.add(Label::new(RichText::new(json).monospace().size(11.3).color(t.text2)).extend()));
         });

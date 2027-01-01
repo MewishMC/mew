@@ -8,9 +8,8 @@ use super::{
     viewer_parts::*,
     viewer_sky::{self, FACES, Face, SMALL},
 };
-use crate::{backend::*, cx::*, look::*};
+use crate::{icon, backend::*, cx::*, look::*};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::{Arc, mpsc::Receiver}};
 
@@ -20,7 +19,7 @@ const MATERIALS: [(&str, &str); 7] = [
 ];
 const TOOLS: [&str; 5] = ["sword", "pickaxe", "axe", "shovel", "hoe"];
 const FOOD: [&str; 3] = ["bread", "apple", "golden_apple"];
-const MODELS: [(&str, &str, &str); 3] = [("auto", "Auto", icon::ROBOT), ("wide", "Wide", icon::PERSON), ("slim", "Slim", icon::DRESS)];
+const MODELS: [(&str, &str, &str); 3] = [("auto", "Auto", icon::ROBOT), ("wide", "Wide", icon::PERSON), ("slim", "Slim", icon::PERSON_DRESS)];
 /// The player and its GIFs move in steps of these many a second. GIF players treat more than 50 as slow.
 const FPS: f64 = 60.0;
 const GIF_FPS: f64 = 50.0;
@@ -487,15 +486,15 @@ impl Page {
             buttons.push((icon::CLOUD_SUN, "Sky debug", lit(&t, self.sky_debug)));
         }
         if open.has_screens {
-            buttons.push((icon::LIST, json_name, lit(&t, open.json_ui)));
+            buttons.push((icon::BARS_STAGGERED, json_name, lit(&t, open.json_ui)));
         }
-        buttons.push((icon::CORNERS_OUT, "Fullscreen preview", plain(&t)));
+        buttons.push((icon::EXPAND, "Fullscreen preview", plain(&t)));
         buttons.push((icon::FOLDER_OPEN, "Open pack folder", plain(&t)));
         if self.list.server {
-            let glyph = if self.exporting.is_some() { icon::CIRCLE_NOTCH } else { icon::EXPORT };
+            let glyph = if self.exporting.is_some() { icon::CIRCLE_NOTCH } else { icon::FILE_EXPORT };
             buttons.push((glyph, "Export all visible server packs", plain(&t)));
         } else {
-            let (glyph, name) = if confirming { (icon::WARNING, "Click again to delete") } else { (icon::TRASH, "Delete pack") };
+            let (glyph, name) = if confirming { (icon::TRIANGLE_EXCLAMATION, "Click again to delete") } else { (icon::TRASH, "Delete pack") };
             buttons.push((glyph, name, danger));
         }
         buttons.push((CROSS, "Close", plain(&t)));
@@ -514,11 +513,11 @@ impl Page {
             let width = ui.available_width() - room - 8.0;
             ui.allocate_ui_with_layout(vec2(width, 44.0), Layout::top_down(Align::Min).with_main_align(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
-                let mut name = t.coded(&open.title, 15.0, t.text);
-                name.sections.iter_mut().for_each(|s| s.format.font_id = bold(15.0));
+                let mut name = t.coded(&open.title, semi(15.0), t.text);
+                name.sections.iter_mut().for_each(|s| s.format.font_id = semi(15.0));
                 ui.add(Label::new(name).wrap());
                 if !open.description.is_empty() {
-                    ui.add(Label::new(t.coded(&open.description, 10.5, t.muted)).wrap());
+                    ui.add(Label::new(t.coded(&open.description, FontId::proportional(10.5), t.muted)).wrap());
                 }
             });
             left
@@ -620,7 +619,7 @@ impl Page {
         }
         let mut step = 0;
         let glass = (Color32::from_rgba_unmultiplied(10, 10, 18, 140), Color32::from_white_alpha(46), PALE);
-        for (x, glyph, name, by) in [(rect.left() + 29.0, icon::CARET_LEFT, "Previous pack", -1), (rect.right() - 29.0, icon::CARET_RIGHT, "Next pack", 1)] {
+        for (x, glyph, name, by) in [(rect.left() + 29.0, icon::CHEVRON_LEFT, "Previous pack", -1), (rect.right() - 29.0, icon::CHEVRON_RIGHT, "Next pack", 1)] {
             if icon_button(ui, Rect::from_center_size(pos2(x, rect.center().y), vec2(40.0, 56.0)), glyph, name, glass).clicked() {
                 step = by;
             }
@@ -648,11 +647,11 @@ impl Page {
         ui.interact(bar, ui.scope_id().with("sky bar"), Sense::click_and_drag());
         let top = bar.top() + 16.0;
         ui.painter().text(pos2(bar.left() + 18.0, top), Align2::CENTER_CENTER, icon::CLOUD_SUN, FontId::proportional(13.0), t.accent_light);
-        spaced(ui, pos2(bar.left() + 30.0, top), "SUBPACKS", bold(10.5), PALE, 0.2);
+        spaced(ui, pos2(bar.left() + 30.0, top), "SUBPACKS", semi(10.5), PALE, 0.2);
         // Codes are drawn in the colours meant for a dark background.
         let mut night = t;
         night.dark = true;
-        let mut job = night.coded(name, 10.8, t.accent_light);
+        let mut job = night.coded(name, semi(10.8), t.accent_light);
         job.wrap = text::TextWrapping::truncate_at_width(bar.width() - 120.0);
         let galley = ui.painter().layout_job(job);
         ui.painter().galley(pos2(bar.right() - 11.0 - galley.size().x, top - galley.size().y / 2.0), galley, t.accent_light);
@@ -693,13 +692,13 @@ impl Page {
         let panel = Rect::from_min_size(rect.right_top() + vec2(-228.0, 8.0), vec2(220.0, 200.0));
         ui.painter().rect(panel, 8, Color32::from_rgba_unmultiplied(12, 12, 20, 235), Stroke::new(1.0, Color32::from_white_alpha(25)), StrokeKind::Inside);
         ui.interact(panel, ui.scope_id().with("sky panel"), Sense::click_and_drag());
-        ui.painter().text(panel.min + vec2(10.0, 18.0), Align2::LEFT_CENTER, format!("{} Sky Cubemap", icon::CLOUD_SUN), bold(10.5), PALE);
+        ui.painter().text(panel.min + vec2(10.0, 18.0), Align2::LEFT_CENTER, format!("{} Sky Cubemap", icon::CLOUD_SUN), semi(10.5), PALE);
         let small = |i: f32| Rect::from_min_size(panel.right_top() + vec2(-8.0 - 25.0 * i, 7.0), Vec2::splat(22.0));
         let paint = (Color32::TRANSPARENT, Color32::from_white_alpha(25), PALE);
         if icon_button(ui, small(2.0), icon::COPY, "Copy config", paint).clicked() {
             ui.ctx().copy_text(serde_json::to_string_pretty(&write_faces(&faces)).unwrap_or_default());
         }
-        if icon_button(ui, small(1.0), icon::ARROW_COUNTER_CLOCKWISE, "Reset defaults", paint).clicked() {
+        if icon_button(ui, small(1.0), icon::ROTATE_LEFT, "Reset defaults", paint).clicked() {
             faces = FACES;
         }
         for (i, (face, side)) in faces.iter_mut().zip(["-X", "+Z", "+X", "-Z", "+Y", "-Y"]).enumerate() {
@@ -712,7 +711,7 @@ impl Page {
                     }
                 });
                 let color = if face.flip { t.accent_light } else { t.muted };
-                let r = ui.add(Button::new(RichText::new(icon::FLIP_HORIZONTAL).size(12.0).color(color)).frame(false)).on_hover_text("Flip horizontal");
+                let r = ui.add(Button::new(RichText::new(icon::LEFT_RIGHT).size(12.0).color(color)).frame(false)).on_hover_text("Flip horizontal");
                 r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, face.flip, format!("Flip cubemap_{i}")));
                 if r.clicked() {
                     face.flip = !face.flip;
@@ -753,27 +752,27 @@ impl Page {
         let mut parts: Vec<(Part, Act)> = MATERIALS.iter().enumerate().map(|(i, m)| (choice_button(m.1, o.material == i, ""), Act::Material(i))).collect();
         parts.push(line());
         parts.push((choice_button(with(icon::FEATHER, "Elytra"), o.elytra, "Wings in place of the chestplate"), Act::Elytra));
-        parts.push((choice_button(with(icon::T_SHIRT, "Gear"), o.gear_only, "Hide the skin and show only armor, wings and items"), Act::Gear));
+        parts.push((choice_button(with(icon::SHIRT, "Gear"), o.gear_only, "Hide the skin and show only armor, wings and items"), Act::Gear));
         parts.push(line());
         parts.extend(MODELS.iter().enumerate().map(|(i, m)| (choice_button(with(m.2, m.1), self.model == i, ""), Act::Model(i))));
         parts.push(line());
-        parts.push((Part::Label(icon::FILM_STRIP.into()), Act::Nothing));
+        parts.push((Part::Label(icon::FILM.into()), Act::Nothing));
         parts.push(self.motion_choice());
         parts.push(line());
         parts.push((choice_button(with(icon::IMAGE, "PNG"), false, "Save a high-resolution PNG"), Act::Png));
-        parts.push((Part::Button { text: with(icon::FILM_STRIP, "GIF"), on: false, enabled: !o.animation.is_empty(), tip: "Save the current animation as a GIF" }, Act::Gif));
+        parts.push((Part::Button { text: with(icon::FILM, "GIF"), on: false, enabled: !o.animation.is_empty(), tip: "Save the current animation as a GIF" }, Act::Gif));
         parts.push(line());
-        parts.push((choice_button(with(icon::USER_SWITCH, "Change Skin"), false, ""), Act::Skin));
+        parts.push((choice_button(with(icon::USER_PEN, "Change Skin"), false, ""), Act::Skin));
         if open.previewing {
             parts.push((choice_button(with(icon::FLOPPY_DISK, "Save Skin"), false, "Keep this skin for this pack"), Act::SaveSkin));
         }
         if open.previewing || open.skin_saved {
-            parts.push((choice_button(with(icon::ARROW_COUNTER_CLOCKWISE, "Pack Skin"), false, "Show the pack's own skin again"), Act::PackSkin));
+            parts.push((choice_button(with(icon::ROTATE_LEFT, "Pack Skin"), false, "Show the pack's own skin again"), Act::PackSkin));
         }
-        parts.push((choice_button(with(icon::ARROWS_CLOCKWISE, "Reload"), false, "Reload this pack from disk"), Act::Reload));
+        parts.push((choice_button(with(icon::ROTATE, "Reload"), false, "Reload this pack from disk"), Act::Reload));
         if !self.list.server {
             parts.push(line());
-            parts.push((choice_button(with(icon::EXPORT, "Export .mcpack"), false, "Export this pack as a .mcpack file"), Act::Export));
+            parts.push((choice_button(with(icon::FILE_EXPORT, "Export .mcpack"), false, "Export this pack as a .mcpack file"), Act::Export));
         }
         let tune = "Fine-tune where the item sits";
         let hands = [
@@ -863,7 +862,7 @@ impl Page {
             let mut parts: Vec<(Part, Act)> = MATERIALS.iter().enumerate().map(|(i, m)| (choice_button(m.1, o.material == i, ""), Act::Material(i))).collect();
             parts.push(line());
             parts.push((choice_button(icon::FEATHER, o.elytra, "Elytra"), Act::Elytra));
-            parts.push((choice_button(icon::T_SHIRT, o.gear_only, "Gear only"), Act::Gear));
+            parts.push((choice_button(icon::SHIRT, o.gear_only, "Gear only"), Act::Gear));
             parts.push(line());
             parts.extend(MODELS.iter().enumerate().map(|(i, m)| (choice_button(m.2, self.model == i, m.1), Act::Model(i))));
             parts.push(line());
@@ -873,9 +872,9 @@ impl Page {
             parts.push(self.motion_choice());
             parts.push(line());
             parts.push((choice_button(icon::IMAGE, false, "Save PNG"), Act::Png));
-            parts.push((Part::Button { text: icon::FILM_STRIP.into(), on: false, enabled: !o.animation.is_empty(), tip: "Save GIF" }, Act::Gif));
-            parts.push((choice_button(icon::USER_SWITCH, false, "Change Skin"), Act::Skin));
-            parts.push((choice_button(icon::ARROWS_CLOCKWISE, false, "Reload this pack from disk"), Act::Reload));
+            parts.push((Part::Button { text: icon::FILM.into(), on: false, enabled: !o.animation.is_empty(), tip: "Save GIF" }, Act::Gif));
+            parts.push((choice_button(icon::USER_PEN, false, "Change Skin"), Act::Skin));
+            parts.push((choice_button(icon::ROTATE, false, "Reload this pack from disk"), Act::Reload));
             let inside = below.shrink2(vec2(60.0, 9.0));
             let used = ui.scope_builder(UiBuilder::new().max_rect(inside), |ui| flow(ui, &t, &parts));
             let need = used.response.rect.height() + 18.0;

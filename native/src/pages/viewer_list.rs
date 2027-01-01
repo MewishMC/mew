@@ -1,8 +1,7 @@
 //! The Pack Viewer's list of installed and server packs.
 use super::{viewer_gl::Gl, viewer_model::{Camera, Player, Stance}};
-use crate::{backend::*, cx::*, look::*};
+use crate::{icon, backend::*, cx::*, look::*};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use image::{ImageFormat, RgbaImage, imageops};
 use serde_json::{Value, json};
 use std::{cmp::Ordering, io::Cursor, sync::mpsc::{Receiver, channel}};
@@ -287,35 +286,34 @@ impl List {
         let (mut opened, mut switched) = (None, false);
         let source = &mut self.sources[self.server as usize];
         let shown = arrange(&source.packs, &self.query, self.sort);
-        let room = ui.available_rect_before_wrap().shrink2(vec2(9.0, 13.0));
+        let room = whole(ui);
         let width = room.width().min(1180.0);
         let area = Rect::from_center_size(room.center(), vec2(width, room.height()));
         ui.scope_builder(UiBuilder::new().max_rect(area), |ui| panel(ui, &t, width, Margin::ZERO, |ui| {
             ui.set_min_height(area.height());
             ui.spacing_mut().item_spacing.y = 0.0;
-            let head = Rect::from_min_size(ui.cursor().min, vec2(width, 39.0));
-            strip(ui, &t, "");
+            let head = Rect::from_min_size(ui.cursor().min, vec2(width, 48.6));
+            tall_strip(ui, &t, 48.6);
             let mid = head.center().y - 1.5;
-            ui.painter().text(pos2(head.left() + 24.0, mid), Align2::CENTER_CENTER, icon::IMAGES, FontId::proportional(16.0), Color32::WHITE);
-            let end = spaced(ui, pos2(head.left() + 40.0, mid), "PACK VIEWER", bold(12.0), Color32::WHITE, 1.4);
+            let end = spaced(ui, pos2(head.left() + 17.0, mid), icon::IMAGES, FontId::proportional(12.0), Color32::WHITE, 0.0);
+            let end = spaced(ui, pos2(end + 9.0, mid), "PACK VIEWER", bold(12.0), Color32::WHITE, 1.44);
             let count = format!("{} pack{}", shown.len(), if shown.len() == 1 { "" } else { "s" });
-            let galley = ui.painter().layout_no_wrap(count.to_uppercase(), bold(10.5), Color32::WHITE);
-            let pill = Rect::from_min_size(pos2(end + 9.0, mid - 9.0), vec2(galley.size().x + 16.0, 18.0));
-            ui.painter().rect_stroke(pill, 9, Stroke::new(1.0, Color32::from_white_alpha(115)), StrokeKind::Inside);
-            ui.painter().galley(pill.center() - galley.size() / 2.0, galley, Color32::WHITE);
-            let tools = Rect::from_min_max(pos2(pill.right() + 8.0, head.top() + 4.0), pos2(head.right() - 12.0, head.bottom() - 6.0));
+            let end = pill(ui, pos2(end + 11.9, mid), &count.to_uppercase());
+            let tools = Rect::from_min_max(pos2(end + 8.0, head.top()), pos2(head.right() - 18.0, head.bottom() - 3.0));
             ui.scope_builder(UiBuilder::new().max_rect(tools).layout(Layout::right_to_left(Align::Center)), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                for (sort, glyph, name) in [(Sort::Size, icon::HARD_DRIVE, "Size"), (Sort::Date, icon::CLOCK, "Date Added"), (Sort::Name, icon::SORT_ASCENDING, "Name")] {
-                    let r = button(ui, &t, glyph, self.sort == sort).on_hover_text(name);
+                ui.spacing_mut().item_spacing.x = 0.0;
+                for (sort, glyph, name) in [(Sort::Size, icon::HARD_DRIVE, "Size"), (Sort::Date, icon::CLOCK, "Date Added"), (Sort::Name, icon::ARROW_DOWN_A_Z, "Name")] {
+                    let r = button_font(ui, &t, glyph, self.sort == sort, bold(10.8), vec2(9.0, 2.7), Some(33.1)).on_hover_text(name);
                     r.widget_info(|| WidgetInfo::selected(Role::Button, true, self.sort == sort, format!("Sort by {name}")));
                     if r.clicked() {
                         self.sort = sort;
                     }
                 }
-                ui.add_space(6.0);
-                let label = format!("{}  Server Packs", icon::HARD_DRIVES);
-                if button(ui, &t, &label, self.server).on_hover_text("Toggle server packs from cache").clicked() {
+                let sorts = Align2::RIGHT_CENTER.anchor_size(tools.right_center() + vec2(1.0, 0.0), vec2(101.3, 27.6));
+                ui.painter().rect_stroke(sorts, 10, Stroke::new(1.0, Color32::from_black_alpha(115)), StrokeKind::Inside);
+                ui.add_space(8.5);
+                let label = format!("{} Server Packs", icon::SERVER);
+                if button_font(ui, &t, &label, self.server, bold(10.8), vec2(9.0, 2.7), None).on_hover_text("Toggle server packs from cache").clicked() {
                     self.server = !self.server;
                     switched = true;
                 }
@@ -323,21 +321,21 @@ impl List {
             if switched {
                 return;
             }
-            Frame::new().inner_margin(Margin { left: 22, right: 22, top: 15, bottom: 20 }).show(ui, |ui| {
-                ui.set_width(width - 44.0);
+            Frame::new().inner_margin(Margin { left: 24, right: 24, top: 17, bottom: 24 }).show(ui, |ui| {
+                ui.set_width(width - 48.0);
                 if source.packs.is_empty() {
                     if source.busy() {
                         return;
                     }
                     let (glyph, title, more) = if self.server {
-                        (icon::HARD_DRIVES, "No server packs found.", "Download a resource pack from a server to see it here.")
+                        (icon::SERVER, "No server packs found.", "Download a resource pack from a server to see it here.")
                     } else {
-                        (icon::PACKAGE, "No installed packs found.", "Install a pack from the Pack Porter first.")
+                        (icon::BOX, "No installed packs found.", "Install a pack from the Pack Porter first.")
                     };
                     return empty(ui, &t, ui.available_height(), glyph, title, more);
                 }
                 search(ui, &t, &mut self.query, 340.0, "Search packs...");
-                ui.add_space(11.0);
+                ui.add_space(9.25);
                 if shown.is_empty() {
                     return empty(ui, &t, 160.0, icon::MAGNIFYING_GLASS, "No packs match your search.", "");
                 }
@@ -366,9 +364,16 @@ fn empty(ui: &mut Ui, t: &Look, height: f32, glyph: &str, title: &str, more: &st
 
 /// A search box with its icon inside and a button that empties it.
 pub fn search(ui: &mut Ui, t: &Look, query: &mut String, width: f32, hint: &str) {
-    let (rect, _) = ui.allocate_exact_size(vec2(width.min(ui.available_width()), 34.0), Sense::hover());
-    let edit = TextEdit::singleline(query).hint_text(hint).desired_width(rect.width()).margin(Margin { left: 30, right: 26, top: 9, bottom: 9 });
-    ui.put(rect, edit);
+    let (rect, _) = ui.allocate_exact_size(vec2(width.min(ui.available_width()), 35.0), Sense::hover());
+    let edit = TextEdit::singleline(query).hint_text(RichText::new(hint).size(12.0)).font(FontId::proportional(12.0)).desired_width(rect.width()).margin(Margin { left: 31, right: 26, top: 9, bottom: 9 }).min_size(rect.size()).align(Align2::LEFT_CENTER);
+    ui.scope(|ui| {
+        let v = ui.visuals_mut();
+        for w in [&mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active] {
+            (w.corner_radius, w.bg_stroke.width) = (10.into(), 1.0);
+        }
+        v.selection.stroke.width = 1.0;
+        ui.put(rect, edit);
+    });
     ui.painter().text(rect.left_center() + vec2(17.0, 0.0), Align2::CENTER_CENTER, icon::MAGNIFYING_GLASS, FontId::proportional(13.0), t.muted);
     if !query.is_empty() {
         let clear = Rect::from_center_size(rect.right_center() - vec2(15.0, 0.0), Vec2::splat(18.0));
@@ -387,31 +392,27 @@ pub fn columns(width: f32, min: f32, gap: f32) -> (usize, f32) {
 }
 
 fn grid(ui: &mut Ui, t: &Look, packs: &mut [Pack], shown: &[usize]) -> Option<String> {
-    const GAP: f32 = 12.0;
+    const GAP: f32 = 11.25;
     let mut opened = None;
     // Cards have a ring around them that the scroll area would cut off.
-    let left = ui.cursor().left() + 2.0;
-    let (n, width) = columns(ui.available_width() - 14.0, 180.0, GAP);
-    ui.add_space(3.0);
+    let left = ui.cursor().left();
+    let (n, width) = columns(ui.available_width() - 1.0, 180.0, GAP);
     for row in shown.chunks(n) {
         let text = |ui: &Ui, p: &Pack| {
-            let lay = |text: &str, size, color, font: Option<FontId>| {
-                let mut job = t.coded(text, size, color);
-                if let Some(font) = font {
-                    job.sections.iter_mut().for_each(|s| s.format.font_id = font.clone());
-                }
-                job.wrap.max_width = width - 30.0;
+            let lay = |text: &str, font, color| {
+                let mut job = t.coded(text, font, color);
+                job.wrap.max_width = width - 34.0;
                 job.halign = Align::Center;
                 ui.painter().layout_job(job)
             };
             let name = if p.name.is_empty() { &p.folder } else { &p.name };
-            [lay(name, 12.0, t.text, Some(bold(12.0))), lay(&p.description, 9.75, t.muted, None), lay(&format_size(p.size), 9.0, t.muted, None)]
+            [lay(name, semi(12.0), t.text), lay(&p.description, FontId::proportional(9.75), t.dim), lay(&format_size(p.size), FontId::proportional(9.0), t.muted)]
         };
         for i in row {
             if packs[*i].height.0 != width {
                 let g = text(ui, &packs[*i]);
-                let about = if packs[*i].description.is_empty() { 0.0 } else { g[1].size().y + 2.0 };
-                packs[*i].height = (width, 30.0 + 56.0 + 9.0 + g[0].size().y + 2.0 + about + g[2].size().y);
+                let about = if packs[*i].description.is_empty() { 0.0 } else { g[1].size().y + 2.25 };
+                packs[*i].height = (width, 34.0 + 56.0 + 9.0 + g[0].size().y + about + 3.75 + g[2].size().y);
             }
         }
         let height = row.iter().map(|i| packs[*i].height.1).fold(0.0, f32::max);
@@ -440,13 +441,13 @@ fn grid(ui: &mut Ui, t: &Look, packs: &mut [Pack], shown: &[usize]) -> Option<St
             }
             let rect = rect.translate(vec2(0.0, if r.hovered() { -2.0 } else { 0.0 }));
             let edge = Stroke::new(2.0, if r.has_focus() { t.accent } else { t.ring });
-            ui.painter().rect(rect, 6, t.surface, edge, StrokeKind::Outside);
-            let art = Rect::from_min_size(pos2(rect.center().x - 28.0, rect.top() + 15.0), Vec2::splat(56.0));
+            ui.painter().rect(rect, 6, t.surface, edge, StrokeKind::Inside);
+            let art = Rect::from_min_size(pos2(rect.center().x - 28.0, rect.top() + 17.0), Vec2::splat(56.0));
             if let Some(id) = p.icon.as_mut().and_then(|p| p.texture(ui.ctx())) {
                 ui.painter().add(epaint::RectShape::filled(art, 10, Color32::WHITE).with_texture(id, ALL));
             } else {
                 ui.painter().rect_filled(art, 10, t.hover);
-                ui.painter().text(art.center(), Align2::CENTER_CENTER, icon::PACKAGE, FontId::proportional(22.0), t.muted);
+                ui.painter().text(art.center(), Align2::CENTER_CENTER, icon::BOX, FontId::proportional(22.0), t.muted);
             }
             ui.painter().rect_stroke(art, 10, Stroke::new(1.0, t.line), StrokeKind::Inside);
             if matches!(p.skin, Skin::Unknown) {
@@ -454,7 +455,7 @@ fn grid(ui: &mut Ui, t: &Look, packs: &mut [Pack], shown: &[usize]) -> Option<St
             }
             if let Skin::Ready(skin) = &mut p.skin {
                 if let Some(id) = skin.texture(ui.ctx()) {
-                    let at = Rect::from_min_size(art.max + vec2(-26.0, -56.0), Vec2::splat(64.0));
+                    let at = Rect::from_center_size(art.right_top() + vec2(10.0, 32.0), Vec2::splat(56.0));
                     ui.painter().image(id, at.translate(vec2(0.0, 2.0)), ALL, Color32::from_black_alpha(70));
                     ui.painter().image(id, at, ALL, Color32::WHITE);
                     ui.interact(at, r.id.with("skin"), Sense::hover()).on_hover_text("Pack preview: skin, diamond armor and sword");
@@ -465,7 +466,8 @@ fn grid(ui: &mut Ui, t: &Look, packs: &mut [Pack], shown: &[usize]) -> Option<St
                 if i == 1 && p.description.is_empty() {
                     continue;
                 }
-                let next = y + galley.size().y + 2.0;
+                y += if i == 2 { 1.5 } else { 0.0 };
+                let next = y + galley.size().y + 2.25;
                 ui.painter().galley(pos2(rect.center().x, y), galley, t.text);
                 y = next;
             }

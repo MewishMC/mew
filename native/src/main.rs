@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 mod backend;
 mod cx;
+mod icon;
 mod look;
 mod pages;
 mod settings;
@@ -8,8 +9,7 @@ mod settings;
 use backend::{Backend, Reply, ready};
 use cx::{Cx, clear_temp};
 use eframe::egui::{self, viewport::ResizeDirection as Dir, *};
-use egui_phosphor::fill as icon;
-use look::{Appearance, Painter, bold, button, spaced};
+use look::{Appearance, Painter, bold, button, semi, spaced};
 use pages::*;
 use serde_json::{Value, json};
 use settings::Settings;
@@ -17,12 +17,12 @@ use settings::Settings;
 const NAV: &[(&str, &[(&str, &str)])] = &[
     ("Dashboard", &[(icon::HOUSE, HOME), (icon::CLOCK, "Recent Packs")]),
     ("Tools", &[
-        (icon::PACKAGE, PORTER), (icon::FOLDER_OPEN, MULTI), (icon::PALETTE, EDITOR),
-        (icon::VIDEO_CAMERA, ANIMATOR), (icon::CLOUD_SUN, SKY), (icon::EYE, VIEWER),
-        (icon::FILE_TEXT, "Manifest"), (icon::CLIPBOARD_TEXT, "Pack Check"),
+        (icon::BOX_OPEN, PORTER), (icon::FOLDER_OPEN, MULTI), (icon::PALETTE, EDITOR),
+        (icon::VIDEO, ANIMATOR), (icon::CLOUD_SUN, SKY), (icon::EYE, VIEWER),
+        (icon::FILE_LINES, "Manifest"), (icon::CLIPBOARD_CHECK, "Pack Check"),
     ]),
     ("App", &[
-        (icon::INFO, "About"), (icon::LIST_BULLETS, "Changelog"), (icon::SWATCHES, "Appearance"),
+        (icon::CIRCLE_INFO, "About"), (icon::CLIPBOARD_LIST, "Changelog"), (icon::SWATCHBOOK, "Appearance"),
         (icon::GEAR, "Settings"), (icon::ENVELOPE, "Contact"),
     ]),
 ];
@@ -100,7 +100,7 @@ impl Update {
         Sides::new().height(31.0).shrink_left().truncate().show(
             ui,
             |ui| {
-                ui.label(RichText::new(icon::DOWNLOAD_SIMPLE).size(13.0).color(t.accent));
+                ui.label(RichText::new(icon::DOWNLOAD).size(13.0).color(t.accent));
                 let mut text = text::LayoutJob::default();
                 let mut add = |s: &str, font, color| text.append(s, 0.0, TextFormat { font_id: font, color, ..Default::default() });
                 let plain = FontId::proportional(12.0);
@@ -114,14 +114,14 @@ impl Update {
                 ui.add(Label::new(text).truncate());
             },
             |ui| {
-                let close = ui.add(Button::new(RichText::new("✕").size(12.75).color(t.dim)).frame(false)).on_hover_text("Dismiss");
+                let close = ui.add(Button::new(RichText::new(icon::XMARK).size(12.75).color(t.dim)).frame(false)).on_hover_text("Dismiss");
                 close_clicked = close.clicked();
                 let pad = vec2(11.25, 3.75);
                 if !self.failed.is_empty() {
                     if look::button_in(ui, &t, "View on GitHub", false, 12.75, pad, None).clicked() {
                         drop(cx.call("OpenDownloadLink", json!([format!("{}/releases", info::GITHUB)])));
                     }
-                    if look::button_in(ui, &t, &format!("{} Retry", icon::ARROW_CLOCKWISE), false, 12.75, pad, None).clicked() {
+                    if look::button_in(ui, &t, &format!("{} Retry", icon::ROTATE_RIGHT), false, 12.75, pad, None).clicked() {
                         start = true;
                     }
                 } else {
@@ -223,14 +223,14 @@ impl Mew {
         let ball = Rect::from_min_size(bar.min + vec2(4.0, 2.0), Vec2::splat(28.0));
         p.image(self.ball[t.dark as usize].id(), ball, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
         let mid = bar.center().y - 1.0;
-        let end = spaced(ui, pos2(bar.left() + 46.0, mid), &self.cx.page.to_uppercase(), bold(11.7), Color32::WHITE, 1.4);
+        let end = spaced(ui, pos2(bar.left() + 46.0, mid - 1.0), &self.cx.page.to_uppercase(), bold(11.7), Color32::WHITE, 1.4);
         p.vline(end + 15.0, bar.y_range(), edge);
 
         let mut x = bar.right() - 36.0;
         for (glyph, name, cmd) in [
-            ("✕", "Close", ViewportCommand::Close),
-            if max { (icon::COPY, "Restore", ViewportCommand::Maximized(false)) } else { (icon::CORNERS_OUT, "Maximise", ViewportCommand::Maximized(true)) },
-            ("—", "Minimise", ViewportCommand::Minimized(true)),
+            (icon::XMARK, "Close", ViewportCommand::Close),
+            if max { (icon::CLONE, "Restore", ViewportCommand::Maximized(false)) } else { (icon::EXPAND, "Maximise", ViewportCommand::Maximized(true)) },
+            (icon::MINUS, "Minimise", ViewportCommand::Minimized(true)),
         ] {
             let rect = Rect::from_min_size(pos2(x, mid - 11.0), vec2(28.0, 22.0));
             let r = ui.interact(rect, ui.scope_id().with(name), Sense::click());
@@ -258,7 +258,7 @@ impl Mew {
         let logo = Rect::from_center_size(frame.center(), size * (32.0 / size.max_elem()));
         ui.painter().image(self.logo.id(), logo, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), Color32::WHITE);
         spaced(ui, frame.right_top() + vec2(10.0, 9.0), "MEW", bold(15.0), t.text, 0.2);
-        spaced(ui, frame.right_top() + vec2(10.0, 29.0), "BEDROCK PACK TOOLS", FontId::proportional(9.5), t.muted, 0.6);
+        spaced(ui, frame.right_top() + vec2(10.0, 30.4), "BEDROCK PACK TOOLS", FontId::proportional(9.5), t.muted, 0.6);
         ui.painter().hline(head.x_range(), head.bottom(), Stroke::new(1.0, t.line));
         ui.add_space(12.0);
 
@@ -266,17 +266,17 @@ impl Mew {
         let foot = ui.max_rect();
         ui.painter().hline(foot.x_range(), foot.bottom() - 24.0, Stroke::new(1.0, t.line));
         let version = if self.update.current.is_empty() { "—" } else { &self.update.current };
-        spaced(ui, foot.left_bottom() + vec2(4.0, -7.0), &format!("v{version}"), FontId::proportional(10.0), t.version, 0.3);
+        spaced(ui, foot.left_bottom() + vec2(4.0, -8.4), &format!("v{version}"), FontId::proportional(10.0), t.version, 0.3);
         let room = ui.available_height() - 25.0;
         ScrollArea::vertical().max_height(room).auto_shrink(false).show(ui, |ui| for (title, items) in NAV {
-            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 19.0), Sense::hover());
-            spaced(ui, rect.left_center() + vec2(12.0, -1.0), &title.to_uppercase(), bold(9.0), t.muted, 0.9);
+            let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 19.5), Sense::hover());
+            spaced(ui, rect.left_center() + vec2(12.0, -2.5), &title.to_uppercase(), bold(9.0), t.muted, 0.9);
             for (glyph, name) in *items {
                 let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), Sense::click());
                 let rect = rect.shrink2(vec2(2.0, 0.0));
                 r.widget_info(|| WidgetInfo::labeled(Role::Button, true, *name));
                 let active = self.cx.page == *name;
-                let (font, color) = if active { (bold(12.5), if self.cx.appearance.neutral { t.text } else { t.accent_light })
+                let (font, color) = if active { (semi(12.5), if self.cx.appearance.neutral { t.text } else { t.accent_light })
                 } else {
                     (FontId::proportional(12.5), if r.hovered() { t.text2 } else { t.muted })
                 };
@@ -290,13 +290,13 @@ impl Mew {
                 if r.has_focus() {
                     p.rect_stroke(rect, 8, Stroke::new(2.0, t.accent), StrokeKind::Inside);
                 }
-                p.text(rect.left_center() + vec2(22.0, 0.0), Align2::CENTER_CENTER, *glyph, FontId::proportional(17.0), if active { t.accent } else { color });
-                p.text(rect.left_center() + vec2(43.0, 0.0), Align2::LEFT_CENTER, *name, font, color);
+                p.text(rect.left_center() + vec2(22.0, 0.0), Align2::CENTER_CENTER, *glyph, FontId::proportional(16.0), if active { t.accent } else { color });
+                spaced(ui, rect.left_center() + vec2(43.0, -1.2), &name.to_uppercase(), font, color, 0.375);
                 if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
                     self.cx.go = Some(name);
                 }
             }
-            ui.add_space(9.0);
+            ui.add_space(10.0);
         });
     }
 
@@ -347,7 +347,7 @@ impl Mew {
                             look::status_dot(ui, &t, 14.0, cx.job.done.then(|| !cx.job.failed()));
                             look::heading(ui, cx.job.source, 12.75, t.accent);
                         },
-                        |ui| hide = ui.add(Button::new(RichText::new("✕").size(12.0).color(t.dim)).frame(false)).on_hover_text("Hide").clicked(),
+                        |ui| hide = ui.add(Button::new(RichText::new(icon::XMARK).size(12.0).color(t.dim)).frame(false)).on_hover_text("Hide").clicked(),
                     );
                     ui.add(Label::new(RichText::new(cx.job.status()).size(11.25).color(t.text2)).truncate().selectable(false));
                     look::bar_in(ui, &t, cx.job.percent, 6.0);

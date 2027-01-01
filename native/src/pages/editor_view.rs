@@ -1,18 +1,17 @@
 //! What the Pack Editor shows, and what the mouse and keyboard do in it.
 use super::{editor::*, editor_art::*, editor_px::*, editor_save::Op};
-use crate::{cx::*, look::*};
+use crate::{icon, cx::*, look::*};
 use eframe::egui::{self, *};
-use egui_phosphor::fill as icon;
 use std::collections::HashSet;
 
 const TOOLS: [(Tool, &str, &str); 7] = [
-    (Tool::Brush, icon::PAINT_BRUSH, "Brush (B)"),
+    (Tool::Brush, icon::PAINTBRUSH, "Brush (B)"),
     (Tool::Eraser, icon::ERASER, "Eraser (E)"),
-    (Tool::Bucket, icon::PAINT_BUCKET, "Paint Bucket (G)"),
-    (Tool::Gradient, icon::GRADIENT, "Gradient (L)"),
-    (Tool::Wand, icon::MAGIC_WAND, "Magic Wand (W)"),
-    (Tool::Select, icon::SELECTION, "Select (S)"),
-    (Tool::Picker, icon::EYEDROPPER, "Color Picker (I)"),
+    (Tool::Bucket, icon::FILL_DRIP, "Paint Bucket (G)"),
+    (Tool::Gradient, icon::BLENDER, "Gradient (L)"),
+    (Tool::Wand, icon::WAND_MAGIC_SPARKLES, "Magic Wand (W)"),
+    (Tool::Select, icon::VECTOR_SQUARE, "Select (S)"),
+    (Tool::Picker, icon::EYE_DROPPER, "Color Picker (I)"),
 ];
 const BLUE: Color32 = Color32::from_rgb(0x4d, 0xa6, 0xff);
 const GOLD: Color32 = Color32::from_rgb(0xff, 0xd2, 0x4a);
@@ -56,7 +55,7 @@ pub fn question(cx: &Cx, title: &str, text: &str, answers: &[&str]) -> Option<us
     let t = cx.look;
     let modal = dialog(cx, title, 400.0, |ui| {
         ui.vertical_centered(|ui| {
-            ui.label(RichText::new(icon::WARNING_CIRCLE).size(48.0).color(AMBER));
+            ui.label(RichText::new(icon::CIRCLE_EXCLAMATION).size(48.0).color(AMBER));
             heading(ui, title, 16.5, t.accent);
             label(ui, text, 13.5, t.text2);
         });
@@ -224,16 +223,16 @@ impl Session {
                 egui::Popup::menu(&save).show(|ui| {
                     ui.set_width(170.0);
                     let mut item = |glyph, text| ui.add(Button::new(RichText::new(format!("{glyph}  {text}")).size(12.0)).frame(false).min_size(vec2(170.0, 27.0))).clicked();
-                    if item(icon::PENCIL_SIMPLE, "REPLACE") {
+                    if item(icon::PEN, "REPLACE") {
                         self.replace(cx);
                     }
                     if item(icon::COPY, "SAVE AS...") {
                         self.ask_save_as();
                     }
-                    export = self.src.upload && item(icon::EXPORT, "EXPORT PACK...");
+                    export = self.src.upload && item(icon::FILE_EXPORT, "EXPORT PACK...");
                 });
                 let count = if self.multi && !self.picked.is_empty() { format!("  {}", self.picked.len()) } else { String::new() };
-                let multi = button(ui, &t, &format!("{} Multi{count}", icon::SELECTION_PLUS), self.multi);
+                let multi = button(ui, &t, &format!("{} Multi{count}", icon::OBJECT_GROUP), self.multi);
                 if multi.on_hover_text("Multi-select: click textures to select them, then every tool edit copies to the selected ones").clicked() {
                     self.multi = !self.multi;
                     self.picked.clear();
@@ -242,10 +241,10 @@ impl Session {
                     self.open_folder(cx);
                 }
                 let step = |ui: &mut Ui, on, glyph, tip| ui.add_enabled_ui(on, |ui| button(ui, &t, glyph, false).on_hover_text(tip).clicked()).inner;
-                if step(ui, redo, icon::ARROW_CLOCKWISE, "Redo (Ctrl+Y)") {
+                if step(ui, redo, icon::ROTATE_RIGHT, "Redo (Ctrl+Y)") {
                     self.undo(true);
                 }
-                if step(ui, undo, icon::ARROW_COUNTER_CLOCKWISE, "Undo (Ctrl+Z)") {
+                if step(ui, undo, icon::ROTATE_LEFT, "Undo (Ctrl+Z)") {
                     self.undo(false);
                 }
             },
@@ -330,18 +329,18 @@ impl Session {
                 }
             }
             sep(ui);
-            if tool_button(ui, &t, icon::RESIZE, "Resize", self.tool == Tool::Resize) && let Some(a) = self.art() {
+            if tool_button(ui, &t, icon::EXPAND, "Resize", self.tool == Tool::Resize) && let Some(a) = self.art() {
                 self.dialog = Some(Dialog::Resize { w: a.w(), h: a.h(), lock: true });
                 self.tool = Tool::Resize;
             }
             if tool_button(ui, &t, icon::PALETTE, "Adjust Color (Ctrl+Shift+U)", false) {
                 self.open_adjust();
             }
-            if tool_button(ui, &t, icon::FUNNEL, "Sepia (Ctrl+Shift+I)", false) {
+            if tool_button(ui, &t, icon::FILTER, "Sepia (Ctrl+Shift+I)", false) {
                 self.sepia(cx);
             }
             sep(ui);
-            if tool_button(ui, &t, icon::CROSSHAIR, "Mark center pixel (C)", false) && let Some(a) = self.art() {
+            if tool_button(ui, &t, icon::CROSSHAIRS, "Mark center pixel (C)", false) && let Some(a) = self.art() {
                 a.mark_centre();
             }
             self.colors.ui(ui, &t);
@@ -397,9 +396,9 @@ impl Session {
     fn layers(&mut self, ui: &mut Ui, t: &Look) {
         let head = Frame::new().inner_margin(Margin::symmetric(9, 5)).show(ui, |ui| Sides::new().show(
             ui,
-            |ui| heading(ui, "Layers", 10.8, t.text2),
+            |ui| subhead(ui, "Layers", 10.8, t.text2),
             |ui| {
-                let glyph = if self.layers_open { icon::CARET_LEFT } else { icon::CARET_RIGHT };
+                let glyph = if self.layers_open { icon::CHEVRON_LEFT } else { icon::CHEVRON_RIGHT };
                 if button(ui, t, glyph, false).on_hover_text("Toggle layers").clicked() {
                     self.layers_open = !self.layers_open;
                 }
@@ -432,18 +431,18 @@ impl Session {
             if act(true, icon::COPY, "Duplicate layer") {
                 art.duplicate_layer();
             }
-            if act(i + 1 < n, icon::CARET_UP, "Move layer up") {
+            if act(i + 1 < n, icon::CHEVRON_UP, "Move layer up") {
                 art.move_layer(true);
                 moved = true;
             }
-            if act(i > 0, icon::CARET_DOWN, "Move layer down") {
+            if act(i > 0, icon::CHEVRON_DOWN, "Move layer down") {
                 art.move_layer(false);
                 moved = true;
             }
-            if act(i > 0, icon::ARROWS_IN, "Merge down onto layer below") {
+            if act(i > 0, icon::COMPRESS, "Merge down onto layer below") {
                 art.merge_down();
             }
-            if act(n > 1, icon::STACK, "Flatten image") {
+            if act(n > 1, icon::LAYER_GROUP, "Flatten image") {
                 art.flatten();
             }
         });

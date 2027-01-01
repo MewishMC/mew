@@ -1,7 +1,6 @@
 //! Animated Inventory: the native version of AnimatedInventory.vue.
-use crate::{ANIMATOR, backend::*, cx::*, look::*};
+use crate::{icon, ANIMATOR, backend::*, cx::*, look::*};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use image::{AnimationDecoder, DynamicImage, RgbaImage, codecs::gif::GifDecoder, imageops};
 use serde_json::{Value, json};
 use std::{
@@ -257,9 +256,7 @@ fn zone(ui: &mut Ui, t: &Look, name: &str, height: f32, drag: Option<Pos2>) -> R
     if hot {
         ui.painter().rect_filled(rect, 8, t.accent_soft);
     }
-    let r = rect.shrink(1.0);
-    let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    ui.painter().extend(Shape::dashed_line(&corners, Stroke::new(2.0, if hot { t.accent } else { t.strong }), 7.0, 5.0));
+    ui.painter().extend(dashes(rect, if hot { t.accent } else { t.strong }));
     zone.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     zone.on_hover_cursor(CursorIcon::PointingHand)
 }
@@ -283,27 +280,17 @@ fn file_line(ui: &Ui, t: &Look, rect: Rect, path: &Path, size: &str) {
 
 /// A button of a fixed width: raised like look::button, or flat for the drawer's tabs.
 fn wide_button(ui: &mut Ui, t: &Look, text: &str, width: f32, on: bool, raised: bool) -> Response {
-    let (fill, edge, color) = match (raised, on) {
-        (true, true) => (t.accent, t.accent_dark, Color32::WHITE),
-        (true, false) => (t.button, t.button_edge, t.button_text),
-        (false, true) => (Color32::TRANSPARENT, t.accent, t.accent),
-        (false, false) => (t.input, t.strong, t.muted),
-    };
+    if raised {
+        return button_in(ui, t, text, on, 11.25, vec2(9.0, 4.8), Some(width));
+    }
+    let (fill, edge, color) = if on { (Color32::TRANSPARENT, t.accent, t.accent) } else { (t.input, t.strong, t.muted) };
     let (rect, r) = ui.allocate_exact_size(vec2(width, 29.0), Sense::click());
     let p = ui.painter();
-    if raised {
-        let down = if r.is_pointer_button_down_on() { 2.0 } else { 0.0 };
-        let face = Rect::from_min_max(rect.min + vec2(2.0, 2.0 + down), rect.max - vec2(2.0, 3.0 - down));
-        p.rect_filled(rect, 4, edge);
-        p.rect_filled(face, 3, if r.hovered() { fill.lerp_to_gamma(Color32::WHITE, 0.08) } else { fill });
-    } else {
-        p.rect(rect, 4, if r.hovered() && !on { t.hover } else { fill }, Stroke::new(1.0, edge), StrokeKind::Inside);
-    }
+    p.rect(rect, 4, if r.hovered() && !on { t.hover } else { fill }, Stroke::new(1.0, edge), StrokeKind::Inside);
     if r.has_focus() {
         p.rect_stroke(rect, 4, Stroke::new(2.0, t.accent_light), StrokeKind::Outside);
     }
-    let font = if raised { bold(11.0) } else { FontId::proportional(10.8) };
-    p.text(rect.center() - vec2(0.0, if raised { 1.0 } else { 0.0 }), Align2::CENTER_CENTER, text.to_uppercase(), font, color);
+    p.text(rect.center(), Align2::CENTER_CENTER, text.to_uppercase(), FontId::proportional(10.8), color);
     r.widget_info(|| WidgetInfo::selected(Role::Button, ui.is_enabled(), on, text));
     r.on_hover_cursor(CursorIcon::PointingHand)
 }
@@ -339,8 +326,8 @@ impl Page {
         let mut overlay_zone = Rect::NOTHING;
         page(ui, 520.0, true, |ui, width| {
             card(ui, &t, "Animated Inventory", width, |ui| {
-                label(ui, "Turn a .gif or image into an animated inventory for Minecraft Bedrock.", 13.0, t.muted);
-                ui.add_space(4.0);
+                label(ui, "Turn a .gif or image into an animated inventory for Minecraft Bedrock.", 13.125, t.desc);
+                ui.add_space(7.0);
                 if self.show_progress {
                     self.progress(ui, cx);
                 } else {
@@ -429,23 +416,25 @@ impl Page {
             file_line(ui, &t, inner.with_min_x(inner.left() + SHOWN.x + 15.0), &m.path, &m.size);
         } else {
             let (p, mid) = (ui.painter(), r.rect.center());
-            p.text(mid - vec2(0.0, 13.0), Align2::CENTER_CENTER, icon::UPLOAD_SIMPLE, FontId::proportional(18.0), t.text);
-            p.text(mid + vec2(0.0, 11.0), Align2::CENTER_CENTER, hint, FontId::proportional(12.0), t.muted);
+            upload_arrow(p, mid - vec2(0.0, 13.0), 18.0, t.text);
+            p.text(mid + vec2(0.0, 11.0), Align2::CENTER_CENTER, hint, FontId::proportional(12.0), t.dim);
         }
         if r.clicked() && let Some(path) = pick(MEDIA) {
             self.set_media(cx, path);
         }
 
-        ui.add_space(7.0);
+        ui.add_space(7.2);
         ui.scope(|ui| {
+            (ui.spacing_mut().icon_width, ui.spacing_mut().icon_spacing) = (15.0, 7.0);
             if self.use_overlay {
                 let v = &mut ui.visuals_mut().widgets;
                 for w in [&mut v.inactive, &mut v.hovered, &mut v.active] {
                     (w.bg_fill, w.bg_stroke.color, w.fg_stroke) = (t.accent, t.accent, Stroke::new(2.0, Color32::WHITE));
                 }
             }
-            ui.checkbox(&mut self.use_overlay, RichText::new("Include overlay PNG").size(13.0).color(t.text2));
+            ui.checkbox(&mut self.use_overlay, RichText::new("Include overlay PNG").size(13.125).line_height(Some(19.7)).color(t.text2));
         });
+        ui.add_space(5.2);
         let overlay = ui.scope(|ui| {
             let mut r = zone(ui, &t, "Drop a .png overlay", 60.0, drag);
             if !self.use_overlay {
@@ -456,7 +445,7 @@ impl Page {
             }
             match &self.overlay {
                 Some(path) => file_line(ui, &t, r.rect.shrink2(vec2(17.0, 0.0)), path, ""),
-                None => _ = ui.painter().text(r.rect.center(), Align2::CENTER_CENTER, "Drop a .png overlay", FontId::proportional(12.0), t.muted),
+                None => _ = ui.painter().text(r.rect.center(), Align2::CENTER_CENTER, "Drop a .png overlay", FontId::proportional(12.0), t.dim),
             }
             r
         }).inner;
@@ -465,6 +454,7 @@ impl Page {
         }
 
         ui.add_space(7.0);
+        ui.spacing_mut().item_spacing.x = 15.0;
         ui.columns(if still { 1 } else { 2 }, |ui| {
             for ui in ui.iter_mut() {
                 ui.spacing_mut().item_spacing.y = 6.0;
@@ -472,7 +462,8 @@ impl Page {
             if !still {
                 let ui = &mut ui[0];
                 label(ui, "Frame Duration", 12.0, t.muted);
-                ui.spacing_mut().button_padding = vec2(9.0, 8.0);
+                ui.spacing_mut().button_padding = vec2(11.25, 8.0);
+                ui.spacing_mut().interact_size.y = 38.0;
                 ComboBox::from_id_salt("frame-duration").width(ui.available_width()).selected_text(format!("{}s", self.duration)).show_ui(ui, |ui| {
                     for d in DURATIONS {
                         ui.selectable_value(&mut self.duration, d, format!("{d}s"));
@@ -504,22 +495,24 @@ impl Page {
 
         if !still {
             ui.add_space(7.0);
-            label(ui, "MCPE UI can only handle up to 40 frames max. Frame duration can be 0.05–0.09, any faster could cause crashes.", 13.0, t.muted);
+            label(ui, "MCPE UI can only handle up to 40 frames max. Frame duration can be 0.05–0.09, any faster could cause crashes.", 13.125, t.desc);
         }
-        ui.add_space(14.0);
+        ui.add_space(13.6);
         let count = self.targets.len();
         ui.horizontal(|ui| {
-            if button(ui, &t, "Clear", false).clicked() {
+            ui.spacing_mut().item_spacing.x = 7.5;
+            let big = vec2(15.0, 7.5);
+            if button_in(ui, &t, "Clear", false, 12.75, big, None).clicked() {
                 (self.media, self.preview) = (None, None);
             }
             let merge = match count {
                 0 => "Merge into Pack".to_owned(),
-                n => format!("Merge into {n} pack{} {}", if n > 1 { "s" } else { "" }, icon::CHECK_FAT),
+                n => format!("Merge into {n} pack{} {}", if n > 1 { "s" } else { "" }, icon::CHECK),
             };
-            if button(ui, &t, &merge, true).clicked() {
+            if button_in(ui, &t, &merge, true, 12.75, big, None).clicked() {
                 self.open_drawer(ui, cx);
             }
-            if button(ui, &t, "Create Pack", true).clicked() {
+            if button_in(ui, &t, "Create Pack", true, 12.75, big, None).clicked() {
                 self.create(cx);
             }
         });
@@ -606,7 +599,7 @@ impl Page {
             side(Margin::symmetric(0, 13)).show(ui, |ui| {
                 Sides::new().show(
                     ui,
-                    |ui| heading(ui, "Merge into Pack", 15.0, t.accent),
+                    |ui| subhead(ui, "Merge into Pack", 15.0, t.accent),
                     |ui| {
                         let x = Button::new(RichText::new("×").size(22.0).color(t.muted)).frame(false);
                         let r = ui.add(x);
@@ -772,7 +765,7 @@ impl Drawer {
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             for (source, packs) in found {
                 ui.horizontal(|ui| {
-                    heading(ui, &source.name, 10.8, t.text2);
+                    subhead(ui, &source.name, 10.8, t.text2);
                     ui.add(Label::new(RichText::new(&source.path).size(9.3).color(t.muted)).truncate()).on_hover_text(&source.path);
                 });
                 let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
@@ -847,12 +840,12 @@ fn pack_card(ui: &mut Ui, t: &Look, pack: &Pack, target: Target, draft: &mut Vec
             }
             if on {
                 ui.painter().rect_filled(rect, 4, Color32::from_black_alpha(128));
-                ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::CHECK_FAT, FontId::proportional(18.0), t.accent);
+                ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::CHECK, FontId::proportional(18.0), t.accent);
             }
             ui.vertical(|ui| {
-                let mut lines = vec![t.coded(&pack.name, 12.0, t.text)];
+                let mut lines = vec![t.coded(&pack.name, semi(12.0), t.text)];
                 if !pack.desc.is_empty() {
-                    lines.push(t.coded(&pack.desc, 10.5, t.muted));
+                    lines.push(t.coded(&pack.desc, FontId::proportional(10.5), t.muted));
                 }
                 let lines: Vec<_> = lines.into_iter().map(|mut job| {
                     job.wrap.max_width = ui.available_width();

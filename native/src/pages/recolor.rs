@@ -4,10 +4,9 @@
 //! - `{ kind: "installed", dirName }`
 //! - `{ kind: "cache", dirName, basePath }`
 //! - `{ kind: "upload", folders, packName, sessionId }`
-use crate::{backend::*, cx::*, look::*};
+use crate::{icon, backend::*, cx::*, look::*};
 use chrono::{DateTime, Local, Utc};
 use eframe::egui::{self, *};
-use egui_phosphor::fill as icon;
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -208,10 +207,10 @@ impl Page {
 
         page(ui, 560.0, true, |ui, width| {
             card(ui, &t, "Pack Editor", width, |ui| {
-                label(ui, "Edit textures in an installed pack or upload a pack to recolor it.", 13.0, t.muted);
-                ui.add_space(6.0);
+                label(ui, "Edit textures in an installed pack or upload a pack to recolor it.", 13.125, t.desc);
+                ui.add_space(5.7);
                 self.tabs(ui, &t);
-                ui.add_space(10.0);
+                ui.add_space(11.4);
                 match self.tab {
                     Tab::Installed => self.installed(ui, cx),
                     Tab::Cache => self.cache(ui, cx),
@@ -253,6 +252,7 @@ impl Page {
     }
 
     fn tabs(&mut self, ui: &mut Ui, t: &Look) {
+        ui.spacing_mut().item_spacing.x = 7.5;
         ui.columns(3, |cols| {
             for (ui, (tab, name)) in cols.iter_mut().zip([(Tab::Installed, "Installed Pack"), (Tab::Cache, "Pack Cache"), (Tab::Upload, "Upload .mcpack")]) {
                 if wide_button(ui, t, name, self.tab == tab).clicked() {
@@ -304,7 +304,7 @@ impl Page {
                     continue;
                 }
                 ui.horizontal(|ui| {
-                    heading(ui, &source.name, 10.8, t.text2);
+                    subhead(ui, &source.name, 10.8, t.text2);
                     ui.add(Label::new(RichText::new(&source.path).size(9.3).color(t.muted)).truncate()).on_hover_text(&source.path);
                 });
                 crate::pages::settings::rule(ui, &t);
@@ -398,25 +398,14 @@ impl Lists {
 
 /// `button` with its row's full width.
 fn wide_button(ui: &mut Ui, t: &Look, text: &str, on: bool) -> Response {
-    let (fill, edge, color) = if on { (t.accent, t.accent_dark, Color32::WHITE) } else { (t.button, t.button_edge, t.button_text) };
-    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
-    r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, text));
-    let down = r.is_pointer_button_down_on();
-    let face = rect.with_max_y(rect.max.y - 3.0).translate(vec2(0.0, if down { 2.0 } else { 0.0 })).shrink2(vec2(2.0, 0.0));
-    let p = ui.painter();
-    p.rect_filled(rect, 4, edge);
-    p.rect_filled(face.with_min_y(face.min.y + 2.0), 3, if r.hovered() { fill.lerp_to_gamma(Color32::WHITE, 0.08) } else { fill });
-    p.text(face.center(), Align2::CENTER_CENTER, text.to_uppercase(), bold(11.3), color);
-    if r.has_focus() {
-        p.rect_stroke(rect, 4, Stroke::new(2.0, t.accent_light), StrokeKind::Outside);
-    }
-    r.on_hover_cursor(CursorIcon::PointingHand)
+    let width = ui.available_width();
+    button_in(ui, t, text, on, 11.25, vec2(9.0, 4.8), Some(width))
 }
 
 fn search_box(ui: &mut Ui, t: &Look, query: &mut String) {
-    let margin = Margin { left: 31, right: 31, top: 9, bottom: 9 };
+    let margin = Margin { left: 34, right: 34, top: 9, bottom: 9 };
     let hint = RichText::new("Search packs...").color(t.muted);
-    let edit = ui.add(TextEdit::singleline(query).hint_text(hint).desired_width(f32::INFINITY).margin(margin));
+    let edit = ui.add(TextEdit::singleline(query).hint_text(hint).font(FontId::proportional(13.125)).desired_width(f32::INFINITY).margin(margin).min_size(vec2(0.0, 38.7)).align(Align2::LEFT_CENTER));
     let p = edit.rect.left_center() + vec2(18.0, 0.0);
     ui.painter().text(p, Align2::CENTER_CENTER, icon::MAGNIFYING_GLASS, FontId::proportional(13.0), t.muted);
     if !query.is_empty() {
@@ -462,8 +451,8 @@ fn note(ui: &mut Ui, t: &Look, text: &str, query: Option<&str>) {
 
 /// Pack cards in columns of at least 140 points. Returns the one clicked.
 fn grid<'a>(ui: &mut Ui, t: &Look, packs: &[&'a Pack], icons: &Icons, base: &str, cached: bool) -> Option<&'a Pack> {
-    const GAP: f32 = 11.0;
-    const HEIGHT: f32 = 128.0;
+    const GAP: f32 = 11.25;
+    const HEIGHT: f32 = 132.75;
     let width = ui.available_width() - 4.0;
     let columns = ((width + GAP) / (140.0 + GAP)).floor().max(1.0);
     let each = (width - GAP * (columns - 1.0)) / columns;
@@ -481,26 +470,22 @@ fn grid<'a>(ui: &mut Ui, t: &Look, packs: &[&'a Pack], icons: &Icons, base: &str
         if !ui.is_rect_visible(slot) {
             continue;
         }
-        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.coded(&pack.name, 12.0, t.text).text));
+        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t.coded(&pack.name, semi(12.0), t.text).text));
         let rect = slot.translate(vec2(0.0, if r.hovered() { -2.0 } else { 0.0 }));
         ui.scope_builder(UiBuilder::new().max_rect(rect), |ui| panel(ui, t, each, Margin::ZERO, |ui| ui.allocate_space(rect.size())));
         let p = ui.painter();
         let face = Rect::from_center_size(rect.center_top() + vec2(0.0, 45.0), Vec2::splat(56.0));
         if !icons.paint(p, &format!("{base}/{}", pack.dir), face, 10) {
             p.rect_filled(face, 10, t.hover);
-            p.text(face.center(), Align2::CENTER_CENTER, icon::PACKAGE, FontId::proportional(18.0), t.muted);
+            p.text(face.center(), Align2::CENTER_CENTER, icon::BOX, FontId::proportional(18.0), t.muted);
         }
         p.rect_stroke(face, 10, Stroke::new(1.0, t.line), StrokeKind::Inside);
-        let mut job = t.coded(&pack.name, 12.0, t.text);
-        // The current app shows these names in semibold.
-        for section in &mut job.sections {
-            section.format.font_id = bold(12.0);
-        }
+        let mut job = t.coded(&pack.name, semi(12.0), t.text);
         job.wrap = text::TextWrapping::truncate_at_width(each - 34.0);
         let name = p.layout_job(job);
         p.galley(pos2(rect.center().x - name.size().x / 2.0, rect.top() + 82.0), name, t.text);
         let size = if cached { format!("from cache · {}", bytes(pack.size)) } else { bytes(pack.size) };
-        p.text(pos2(rect.center().x, rect.top() + 101.0), Align2::CENTER_TOP, size, FontId::proportional(9.0), t.muted);
+        p.text(pos2(rect.center().x, rect.top() + 103.0), Align2::CENTER_TOP, size, FontId::proportional(9.0), t.muted);
         if r.has_focus() {
             p.rect_stroke(rect, 7, Stroke::new(2.0, t.accent), StrokeKind::Outside);
         }
@@ -517,7 +502,7 @@ fn sessions(ui: &mut Ui, cx: &mut Cx, list: &[Value]) {
     let t = cx.look;
     Frame::new().fill(t.input).stroke(Stroke::new(1.0, t.line)).corner_radius(8).inner_margin(11).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
-        label(ui, &format!("{} Unfinished edits", icon::CLOCK_COUNTER_CLOCKWISE), 12.2, t.muted);
+        label(ui, &format!("{} Unfinished edits", icon::CLOCK_ROTATE_LEFT), 12.2, t.muted);
         ui.add_space(7.0);
         for s in list {
             let id = s["id"].as_str().unwrap_or_default();
@@ -531,7 +516,7 @@ fn sessions(ui: &mut Ui, cx: &mut Cx, list: &[Value]) {
             if row.hovered() || row.has_focus() || del.hovered() {
                 p.rect_filled(rect, 6, t.body);
             }
-            p.text(rect.left_center() + vec2(15.0, 0.0), Align2::CENTER_CENTER, icon::NOTE_PENCIL, FontId::proportional(16.0), t.accent);
+            p.text(rect.left_center() + vec2(15.0, 0.0), Align2::CENTER_CENTER, icon::PEN_TO_SQUARE, FontId::proportional(16.0), t.accent);
             let mut job = text::LayoutJob::simple_singleline(name.clone(), FontId::proportional(13.0), t.text);
             job.wrap = text::TextWrapping::truncate_at_width(bin.left() - rect.left() - 42.0);
             p.galley(rect.left_top() + vec2(32.0, 7.0), p.layout_job(job), t.text);
@@ -557,9 +542,7 @@ fn upload_zone(ui: &mut Ui, t: &Look, chosen: Option<&Upload>) -> Option<PathBuf
     if hot {
         p.rect_filled(rect, 8, t.accent_soft);
     }
-    let r = rect.shrink(1.0);
-    let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    p.extend(Shape::dashed_line(&corners, Stroke::new(2.0, if hot { t.accent } else { t.strong }), 7.0, 5.0));
+    p.extend(dashes(rect, if hot { t.accent } else { t.strong }));
     if let Some(u) = chosen {
         let inner = rect.shrink2(vec2(32.0, 30.0));
         let chip = |right: bool, pos: Pos2, text: &str, size: f32, color: Color32| {
@@ -579,7 +562,7 @@ fn upload_zone(ui: &mut Ui, t: &Look, chosen: Option<&Upload>) -> Option<PathBuf
         chip(false, pos2(inner.left(), bottom), u.kind, 13.0, t.muted);
         p.text(pos2(inner.right(), bottom), Align2::RIGHT_CENTER, &u.modified, FontId::proportional(13.0), t.muted);
     } else {
-        p.text(rect.center(), Align2::CENTER_CENTER, icon::UPLOAD_SIMPLE, FontId::proportional(18.0), t.text);
+        upload_arrow(p, rect.center(), 18.0, t.text);
     }
     if zone.on_hover_cursor(CursorIcon::PointingHand).clicked() {
         return pick(&["mcpack"]);

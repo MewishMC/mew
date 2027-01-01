@@ -21,6 +21,7 @@
 !*.mod
 
 !*.rs
+!*.ttf
 !Cargo.toml
 !Cargo.lock
 !helper.sum

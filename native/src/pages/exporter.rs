@@ -5,9 +5,8 @@
 //! - prop `show`: the `show` field. Every opening clears the selection and reloads the pack list.
 //! - prop `active`: left out, PackExporter.vue never reads it.
 //! - emit `close`: `ui` returns true in the frame the user closes the panel. It has set `show` to false by then.
-use crate::{backend::*, cx::*, look::*, pages::{recolor::Icons, settings::rule}};
+use crate::{icon, backend::*, cx::*, look::*, pages::{recolor::Icons, settings::rule}};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
@@ -139,7 +138,7 @@ impl Open {
             padded(19, 13).show(ui, |ui| {
                 Sides::new().show(
                     ui,
-                    |ui| heading(ui, &format!("{}  Export Pack", icon::EXPORT), 15.0, t.accent),
+                    |ui| subhead(ui, &format!("{}  Export Pack", icon::FILE_EXPORT), 15.0, t.accent),
                     |ui| {
                         let (rect, r) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
                         r.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));
@@ -163,7 +162,7 @@ impl Open {
                 Frame::new().inner_margin(Margin { left: 19, right: 19, top: 0, bottom: 15 }).show(ui, |ui| {
                     let mut job = text::LayoutJob::default();
                     let plain = TextFormat { font_id: FontId::proportional(12.0), color: GREEN, ..Default::default() };
-                    job.append(&format!("{} Exported {} pack(s) to ", icon::CHECK_CIRCLE, self.selected.len()), 0.0, plain);
+                    job.append(&format!("{} Exported {} pack(s) to ", icon::CIRCLE_CHECK, self.selected.len()), 0.0, plain);
                     job.append(&self.written, 0.0, TextFormat { font_id: FontId::monospace(12.0), color: t.accent, ..Default::default() });
                     job.wrap.break_anywhere = true;
                     ui.add(Label::new(job).wrap());
@@ -251,11 +250,11 @@ impl Open {
         let count = self.selected.len();
         let busy = self.exporting.is_some();
         let (mut close, mut export) = (false, false);
-        let export_text = if busy { format!("{} Exporting...", icon::CIRCLE_NOTCH) } else { format!("{} Export .mcpack", icon::DOWNLOAD_SIMPLE) };
+        let export_text = if busy { format!("{} Exporting...", icon::CIRCLE_NOTCH) } else { format!("{} Export .mcpack", icon::DOWNLOAD) };
         if count > 0 {
             Sides::new().shrink_left().show(
                 ui,
-                |ui| label(ui, &format!("{} {count} selected", icon::CHECK_CIRCLE), 11.3, t.text2),
+                |ui| label(ui, &format!("{} {count} selected", icon::CIRCLE_CHECK), 11.3, t.text2),
                 |ui| {
                     export = ui.add_enabled_ui(!busy, |ui| button(ui, &t, &export_text, true)).inner.clicked();
                     close = button(ui, &t, "Close", false).clicked();
@@ -287,7 +286,7 @@ fn path_box(ui: &mut Ui, t: &Look, path: &str) {
 
 fn pack_card(ui: &mut Ui, t: &Look, width: f32, name: &str, description: &str, icons: &Icons, on: bool) -> Response {
     let rect = panel(ui, t, width, Margin::symmetric(13, 11), |ui| {
-        let text = [t.coded(name, 12.0, t.text), t.coded(description, 10.5, t.muted)].into_iter().filter(|j| !j.text.is_empty()).map(|mut job| {
+        let text = [t.coded(name, semi(12.0), t.text), t.coded(description, FontId::proportional(10.5), t.muted)].into_iter().filter(|j| !j.text.is_empty()).map(|mut job| {
             job.wrap.max_width = ui.available_width() - 51.0;
             ui.painter().layout_job(job)
         }).collect::<Vec<_>>();
@@ -312,7 +311,7 @@ fn pack_card(ui: &mut Ui, t: &Look, width: f32, name: &str, description: &str, i
         }
     }).response.rect;
     let r = ui.interact(rect, ui.scope_id().with(("pack", name)), Sense::click());
-    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, t.coded(name, 12.0, t.text).text));
+    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, t.coded(name, semi(12.0), t.text).text));
     if r.gained_focus() {
         r.scroll_to_me(None);
     }

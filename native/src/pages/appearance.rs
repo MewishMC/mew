@@ -1,6 +1,5 @@
-use crate::{cx::*, look::*, pages::settings::rule};
+use crate::{icon, cx::*, look::*, pages::settings::rule};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 
 const IMAGES: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp"];
 
@@ -41,7 +40,7 @@ pub fn ui(ui: &mut Ui, cx: &mut Cx, painter: &crate::look::Painter, ball: &Textu
             });
             rule(ui, &t);
             row(ui, &t, "Reset", "Back to MEW's default rose", |ui| {
-                if button(ui, &t, &format!("{} Reset", icon::ARROW_COUNTER_CLOCKWISE), false).clicked() {
+                if button(ui, &t, &format!("{} Reset", icon::ROTATE_LEFT), false).clicked() {
                     (a.hue, a.neutral) = (DEFAULT_HUE, false);
                 }
             });
@@ -65,7 +64,7 @@ pub fn ui(ui: &mut Ui, cx: &mut Cx, painter: &crate::look::Painter, ball: &Textu
                 }, |ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
                     let remove = uploaded && button(ui, &t, "Remove", false).clicked();
-                    if button(ui, &t, &format!("{} Upload", icon::UPLOAD_SIMPLE), false).clicked() {
+                    if button(ui, &t, &format!("{} Upload", icon::UPLOAD), false).clicked() {
                         if let Some(path) = pick(&["ttf", "otf"]) {
                             problem = Some(match std::fs::read(path) {
                                 Ok(data) if data.len() > 3_000_000 => "That font is over 3 MB, so it was not loaded.",
@@ -93,7 +92,8 @@ pub fn ui(ui: &mut Ui, cx: &mut Cx, painter: &crate::look::Painter, ball: &Textu
                 if let Some(problem) = ui.data(|d| d.get_temp::<&str>(note)).filter(|p| !p.is_empty()) {
                     label(ui, problem, 11.25, t.accent);
                 }
-                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::hover());
+                ui.add_space(4.5);
+                let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::hover());
                 dashed(ui, &t, rect);
                 ui.painter().with_clip_rect(rect).text(rect.left_center() + vec2(11.0, 0.0), Align2::LEFT_CENTER, "The quick brown fox jumps over the lazy dog", FontId::proportional(14.25), t.text2);
             });
@@ -172,7 +172,7 @@ pub fn ui(ui: &mut Ui, cx: &mut Cx, painter: &crate::look::Painter, ball: &Textu
 
 /// One setting: text on the left, its control on the right.
 fn row(ui: &mut Ui, t: &Look, name: &str, desc: &str, control: impl FnOnce(&mut Ui)) {
-    block(ui, |ui| Sides::new().shrink_left().show(ui, |ui| ui.vertical(|ui| title(ui, t, name, desc)), |ui| {
+    block(ui, |ui| Sides::new().height(38.5).shrink_left().show(ui, |ui| ui.vertical(|ui| title(ui, t, name, desc)), |ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         control(ui);
     }));
@@ -180,7 +180,7 @@ fn row(ui: &mut Ui, t: &Look, name: &str, desc: &str, control: impl FnOnce(&mut 
 
 fn block<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) {
     Frame::new().inner_margin(Margin::symmetric(0, 11)).show(ui, |ui| {
-        ui.spacing_mut().item_spacing.y = 9.0;
+        ui.spacing_mut().item_spacing.y = 6.5;
         body(ui)
     });
 }
@@ -188,7 +188,7 @@ fn block<R>(ui: &mut Ui, body: impl FnOnce(&mut Ui) -> R) {
 fn title(ui: &mut Ui, t: &Look, name: &str, desc: &str) {
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
-        para(ui, name, 13.0, t.text2, 1.5);
+        subhead(ui, name, 13.125, t.text2);
         para(ui, desc, 11.25, t.dim, 1.5);
     });
 }

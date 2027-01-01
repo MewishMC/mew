@@ -1,7 +1,6 @@
 //! What every page shares: settings, the look, the helper, popups and the one running job.
-use crate::{backend::*, look::*, settings::Settings};
+use crate::{icon, backend::*, look::*, settings::Settings};
 use eframe::egui::{self, *};
-use egui_phosphor::fill as icon;
 use serde_json::{Value, json};
 use std::{path::PathBuf, time::{Duration, Instant}};
 
@@ -367,7 +366,7 @@ pub fn clear_temp() {
 pub fn drop_zone(ui: &mut Ui, t: &Look, hint: &str, types: &[&str], height: f32) -> Option<PathBuf> {
     drop_area(ui, t, hint, types, height, |ui, rect| {
         let (p, mid) = (ui.painter(), rect.center());
-        p.text(mid - vec2(0.0, 23.0), Align2::CENTER_CENTER, icon::UPLOAD_SIMPLE, FontId::proportional(28.0), t.accent);
+        upload_arrow(p, mid - vec2(0.0, 23.0), 28.0, t.accent);
         p.text(mid + vec2(0.0, 6.0), Align2::CENTER_CENTER, hint, FontId::proportional(12.0), t.text2);
         p.text(mid + vec2(0.0, 29.0), Align2::CENTER_CENTER, "or click to browse", FontId::proportional(10.8), t.muted);
     })
@@ -380,9 +379,7 @@ pub fn drop_area(ui: &mut Ui, t: &Look, name: &str, types: &[&str], height: f32,
     if hot {
         ui.painter().rect_filled(rect, 8, t.glow);
     }
-    let r = rect.shrink(1.0);
-    let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    ui.painter().extend(Shape::dashed_line(&corners, Stroke::new(2.0, if hot { t.accent } else { t.strong }), 7.0, 5.0));
+    ui.painter().extend(dashes(rect, if hot { t.accent } else { t.strong }));
     contents(ui, rect);
     zone.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     if zone.on_hover_cursor(CursorIcon::PointingHand).clicked() {
@@ -415,7 +412,7 @@ pub fn link_box(ui: &mut Ui, link: &mut String, hint: &str) -> Option<String> {
     let row = Frame::new().inner_margin(Margin::symmetric(13, 2)).show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.set_min_height(36.0);
-            ui.label(RichText::new("🔗").size(12.0).weak());
+            ui.label(RichText::new(icon::LINK).size(12.0).weak());
             let edit = TextEdit::singleline(link).hint_text(hint).font(FontId::proportional(13.0)).frame(Frame::new().inner_margin(Margin::symmetric(0, 9)));
             ui.add(edit.desired_width(f32::INFINITY))
         }).inner

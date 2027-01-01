@@ -1,7 +1,6 @@
 //! Sky Converter: the native version of SkyConverter.vue.
-use crate::{SKY, backend::*, cx::*, look::*};
+use crate::{icon, SKY, backend::*, cx::*, look::*};
 use eframe::egui::{text::LayoutJob, *};
-use egui_phosphor::fill as icon;
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
@@ -81,13 +80,13 @@ impl Page {
         }
         self.poll_upload(cx);
         page(ui, 580.0, true, |ui, width| {
-            card(ui, &t, &format!("{}  Sky Converter", icon::CLOUD_SUN), width, |ui| {
+            card(ui, &t, &format!("{}    Sky Converter", icon::CLOUD_SUN), width, |ui| {
                 label(ui, if self.cross {
                     "You take a java sky and turn it into a minecraft bedrock sky."
                 } else {
                     "You take an image and turn it into a minecraft bedrock sky."
-                }, 13.0, t.muted);
-                ui.add_space(6.0);
+                }, 13.125, t.desc);
+                ui.add_space(3.0);
                 if cx.job.active() && cx.job.source == SKY && !self.closed {
                     self.progress(ui, cx);
                 } else {
@@ -110,7 +109,7 @@ impl Page {
         Sides::new().show(
             ui,
             |ui| label(ui, &format!("{}%", cx.job.percent), 11.3, t.muted),
-            |ui| if cx.job.done { heading(ui, "Complete", 11.3, GREEN); },
+            |ui| if cx.job.done { label(ui, "Complete", 11.3, GREEN); },
         );
         ui.add_space(6.0);
         if button(ui, &t, "Close", false).clicked() {
@@ -120,6 +119,7 @@ impl Page {
 
     fn form(&mut self, ui: &mut Ui, cx: &mut Cx) {
         let t = cx.look;
+        ui.add_space(2.9);
         caption(ui, &t, "Mode");
         if let Some(cross) = tabs(ui, &t, self.cross, &[(false, "Make a Sky"), (true, "Port a Sky")]) {
             self.cross = cross;
@@ -137,26 +137,28 @@ impl Page {
             }
         }
         if !self.cross {
-            ui.add_space(3.0);
+            ui.add_space(3.7);
             caption(ui, &t, "Sky Quality");
             if let Some(face) = tabs(ui, &t, self.face, &[(512, "512px"), (1024, "1024px"), (2048, "2048px")]) {
                 self.face = face;
             }
         }
-        ui.add_space(6.0);
+        ui.add_space(3.7);
         let count = self.targets.len();
         ui.horizontal(|ui| {
-            if button(ui, &t, "Clear", false).clicked() {
+            ui.spacing_mut().item_spacing.x = 7.5;
+            let big = vec2(15.0, 7.5);
+            if button_in(ui, &t, "Clear", false, 12.75, big, None).clicked() {
                 self.image = None;
             }
             let text = match count {
                 0 => "Merge into Pack".into(),
-                n => format!("Merge into {n} pack{} {}", if n > 1 { "s" } else { "" }, icon::CHECK_FAT),
+                n => format!("Merge into {n} pack{} {}", if n > 1 { "s" } else { "" }, icon::CHECK),
             };
-            if button(ui, &t, &text, true).clicked() {
+            if button_font(ui, &t, &text, true, semi(12.75), big, None).clicked() {
                 self.drawer = Some(Drawer::open(cx, self.targets.clone()));
             }
-            if button(ui, &t, "Create Pack", true).clicked() {
+            if button_font(ui, &t, "Create Pack", true, semi(12.75), big, None).clicked() {
                 self.create(cx);
             }
         });
@@ -321,7 +323,7 @@ impl Drawer {
         let line = |ui: &Ui, y: f32| _ = ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(1.0, t.track));
         ui.spacing_mut().item_spacing = vec2(7.5, 0.0);
         let head = Frame::new().inner_margin(Margin::symmetric(19, 9)).show(ui, |ui| {
-            Sides::new().height(30.0).show(ui, |ui| heading(ui, "Merge into Pack", 15.0, t.text), |ui| {
+            Sides::new().height(30.0).show(ui, |ui| subhead(ui, "Merge into Pack", 15.0, t.text), |ui| {
                 let x = ui.add(Button::new(RichText::new("×").size(21.0).color(t.muted)).frame(false));
                 x.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));
                 if x.clicked() {
@@ -390,7 +392,7 @@ impl Drawer {
         search(ui, &t, &mut self.query);
         ui.horizontal(|ui| {
             ui.set_height(18.0);
-            heading(ui, &format!("{} selected", self.draft.len()), 12.0, t.accent);
+            label(ui, &format!("{} selected", self.draft.len()), 12.0, t.accent);
             if !self.draft.is_empty() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if ui.add(Button::new(RichText::new("UNSELECT ALL").size(11.3).color(t.muted)).frame(false)).clicked() {
@@ -429,7 +431,7 @@ impl Drawer {
             }
             any = true;
             let row = ui.horizontal(|ui| {
-                ui.add(Label::new(RichText::new(&source.name).font(bold(10.8)).color(t.text2)));
+                ui.add(Label::new(RichText::new(&source.name).font(semi(10.8)).color(t.text2)));
                 ui.add(Label::new(RichText::new(&source.path).size(9.3).color(t.muted)).truncate()).on_hover_text(&source.path);
             });
             ui.painter().hline(ui.max_rect().x_range(), row.response.rect.bottom() + 4.0, Stroke::new(1.0, t.line));
@@ -559,7 +561,7 @@ fn pack_card(ui: &mut Ui, t: &Look, kind: &str, name: &str, about: &str, icon: O
             }
             if on {
                 p.rect_filled(rect, 6, Color32::from_black_alpha(128));
-                p.text(rect.center(), Align2::CENTER_CENTER, icon::CHECK_FAT, FontId::proportional(18.0), t.accent);
+                p.text(rect.center(), Align2::CENTER_CENTER, icon::CHECK, FontId::proportional(18.0), t.accent);
             }
             ui.vertical(|ui| {
                 coded_lines(ui, t, name, 12.0, t.text);
@@ -581,10 +583,10 @@ fn pack_card(ui: &mut Ui, t: &Look, kind: &str, name: &str, about: &str, icon: O
 fn coded_lines(ui: &mut Ui, t: &Look, text: &str, size: f32, color: Color32) {
     let mut carried = String::new();
     for line in text.lines() {
-        ui.add(Label::new(t.coded(&format!("{carried}{line}"), size, color)).truncate().selectable(false));
+        ui.add(Label::new(t.coded(&format!("{carried}{line}"), FontId::proportional(size), color)).truncate().selectable(false));
         for (i, _) in line.match_indices('§') {
             let code: String = line[i..].chars().take(2).collect();
-            if t.coded(&code, size, color).text.is_empty() {
+            if t.coded(&code, FontId::proportional(size), color).text.is_empty() {
                 carried += &code;
             }
         }
@@ -592,7 +594,8 @@ fn coded_lines(ui: &mut Ui, t: &Look, text: &str, size: f32, color: Color32) {
 }
 
 fn caption(ui: &mut Ui, t: &Look, text: &str) {
-    ui.add(Label::new(RichText::new(text.to_uppercase()).size(11.3).extra_letter_spacing(0.6).color(t.muted)));
+    ui.add(Label::new(RichText::new(text.to_uppercase()).font(semi(11.25)).line_height(Some(16.9)).extra_letter_spacing(0.56).color(t.dim)));
+    ui.add_space(-2.4);
 }
 
 fn empty(ui: &mut Ui, t: &Look, text: impl Into<WidgetText>) {
@@ -622,10 +625,9 @@ fn zone(ui: &mut Ui, t: &Look, hint: &str, types_hint: Option<&str>, chosen: Opt
     };
     let (rect, zone) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
     let hot = zone.has_focus() || active && ui.input(|i| !i.raw.hovered_files.is_empty());
-    let (r, p) = (rect.shrink(1.0), ui.painter());
+    let p = ui.painter();
     p.rect_filled(rect, 8, if hot { t.accent_soft } else { t.surface });
-    let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-    p.extend(Shape::dashed_line(&corners, Stroke::new(2.0, if hot { t.accent } else { t.strong }), 7.0, 5.0));
+    p.extend(dashes(rect, if hot { t.accent } else { t.strong }));
     let mid = rect.center();
     let centred = |y: f32, text: &str, size: f32, color| _ = p.text(mid + vec2(0.0, y), Align2::CENTER_CENTER, text, FontId::proportional(size), color);
     let name = match &chosen {
@@ -642,7 +644,7 @@ fn zone(ui: &mut Ui, t: &Look, hint: &str, types_hint: Option<&str>, chosen: Opt
             if let Some(types) = types_hint {
                 centred(-30.0, icon::CLOUD_ARROW_UP, 29.0, t.muted);
                 centred(8.0, hint, 13.0, t.text2);
-                centred(31.0, types, 11.3, t.muted);
+                centred(33.4, types, 11.3, t.dim);
             } else {
                 centred(0.0, hint, 13.0, t.text2);
             }
@@ -658,7 +660,7 @@ fn zone(ui: &mut Ui, t: &Look, hint: &str, types_hint: Option<&str>, chosen: Opt
 
 /// Equally wide choice buttons that fill the row; returns the one clicked.
 fn tabs<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[(T, &str)]) -> Option<T> {
-    let gap = 5.6;
+    let gap = 5.625;
     let width = (ui.available_width() - gap * (options.len() - 1) as f32) / options.len() as f32;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
@@ -668,21 +670,7 @@ fn tabs<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[(T, &str)
 
 /// `look::button` at a given width.
 fn wide_button(ui: &mut Ui, t: &Look, text: &str, main: bool, width: f32) -> Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 29.0), Sense::click());
-    let (fill, edge, color) =
-        if main { (t.accent, t.accent_dark, Color32::WHITE) } else { (t.button, t.button_edge, t.button_text) };
-    let down = response.is_pointer_button_down_on();
-    let face = rect.with_max_y(rect.max.y - 3.0).translate(vec2(0.0, if down { 2.0 } else { 0.0 })).shrink2(vec2(2.0, 0.0));
-    let fill = if response.hovered() { fill.lerp_to_gamma(Color32::WHITE, 0.08) } else { fill };
-    let p = ui.painter();
-    p.rect_filled(rect, 4, edge);
-    p.rect_filled(face.with_min_y(face.min.y + 2.0), 3, fill);
-    p.text(face.center(), Align2::CENTER_CENTER, text.to_uppercase(), bold(11.3), color);
-    if response.has_focus() {
-        p.rect_stroke(rect, 4, Stroke::new(2.0, t.accent_light), StrokeKind::Outside);
-    }
-    response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), text));
-    response.on_hover_cursor(CursorIcon::PointingHand)
+    button_in(ui, t, text, main, 11.25, vec2(9.0, 4.8), Some(width))
 }
 
 fn source_tab(ui: &mut Ui, t: &Look, text: &str, on: bool, width: f32) -> Response {

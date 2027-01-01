@@ -154,6 +154,7 @@ pub struct Look {
     pub edge: Color32,
     pub desc: Color32,
     pub dim: Color32,
+    pub faint: Color32,
     pub button: Color32,
     pub button_edge: Color32,
     pub button_text: Color32,
@@ -191,7 +192,7 @@ impl Look {
                 text2: grey(82.0), muted: grey(66.0), accent: hue(71.0, 69.0), accent_dark: hue(60.0, 35.0),
                 accent_light: hue(60.0, 70.0), accent_soft: soft(0.15), accent_border: hue(60.0, 40.0),
                 glow: soft(0.1), glow2: soft(0.15), version: hue(50.0, 65.0), focus: hue(60.0, 55.0), edge: grey(15.0),
-                desc: grey(64.0), dim: grey(60.0), button: grey(10.0), button_edge: grey(7.0),
+                desc: grey(64.0), dim: grey(60.0), faint: grey(52.0), button: grey(10.0), button_edge: grey(7.0),
                 button_text: grey(80.0), checker: [grey(15.0), grey(10.0)], glass, screen,
             }
         } else {
@@ -201,7 +202,7 @@ impl Look {
                 text2: grey(32.0), muted: grey(40.0), accent: hue(57.0, 60.0), accent_dark: hue(55.0, 38.0),
                 accent_light: hue(60.0, 50.0), accent_soft: soft(0.12), accent_border: soft(0.5),
                 glow: soft(0.12), glow2: soft(0.18), version: hue(40.0, 48.0), focus: hue(60.0, 55.0), edge: grey(90.0),
-                desc: grey(42.0), dim: grey(43.0), button: grey(93.0), button_edge: grey(78.0),
+                desc: grey(42.0), dim: grey(43.0), faint: grey(44.0), button: grey(93.0), button_edge: grey(78.0),
                 button_text: grey(25.0), checker: [grey(88.0), grey(91.0)], glass, screen,
             }
         }
@@ -253,21 +254,29 @@ impl Look {
     }
 
     /// Pack names carry § codes for colour, bold and italics.
-    pub fn coded(&self, text: &str, size: f32, color: Color32) -> text::LayoutJob {
+    pub fn coded(&self, text: &str, base: FontId, color: Color32) -> text::LayoutJob {
         let mut job = text::LayoutJob::default();
         let (mut fg, mut strong, mut italics) = (color, false, false);
-        let mut run = String::new();
+        let (mut run, mut last) = (String::new(), None::<char>);
         let mut flush = |run: &mut String, fg, strong, italics| {
-            let font_id = if strong { bold(size) } else { FontId::proportional(size) };
-            job.append(run, 0.0, TextFormat { font_id, color: fg, italics, ..Default::default() });
-            run.clear();
+            let font_id = if strong { bold(base.size) } else { base.clone() };
+            if !run.is_empty() {
+                let line_height = Some(base.size * 1.5);
+                job.append(run, 0.0, TextFormat { font_id, color: fg, italics, line_height, ..Default::default() });
+                run.clear();
+            }
         };
         let mut chars = text.chars().peekable();
         while let Some(c) = chars.next() {
             let code = if c == '§' { chars.peek().map(|c| c.to_ascii_lowercase()) } else { None };
             let known = code.and_then(|k| self.code(k));
             if !(known.is_some() || matches!(code, Some('l' | 'o' | 'k' | 'r'))) {
-                run.push(c);
+                // A browser shows a run of blanks as one space, also across codes.
+                let blank = |c: char| c.is_whitespace() && c != '\n';
+                if !(blank(c) && last.is_none_or(char::is_whitespace)) {
+                    run.push(c);
+                    last = Some(c);
+                }
                 continue;
             }
             chars.next();
@@ -405,6 +414,8 @@ fn fonts(a: &Appearance, wanted: u8) -> FontDefinitions {
     let dir = PathBuf::from(std::env::var_os("WINDIR").unwrap_or("C:\\Windows".into())).join("Fonts");
     let mut fonts = FontDefinitions::empty();
     let (mut body, mut strong) = (vec![], vec![]);
+    fonts.font_data.insert("icons".into(), FontData::from_static(include_bytes!("../assets/fontawesome/fa-solid-900.ttf")).into());
+    fonts.font_data.insert("brands".into(), FontData::from_static(include_bytes!("../assets/fontawesome/fa-brands-400.ttf")).into());
     let custom = data_uri(&a.font_data).filter(|d| is_font(d));
     if let Some(data) = custom {
         fonts.font_data.insert("custom".into(), FontData::from_owned(data).into());
@@ -425,9 +436,9 @@ fn fonts(a: &Appearance, wanted: u8) -> FontDefinitions {
             }
         }
     }
-    fonts.font_data.insert("icons".into(), egui_phosphor::Variant::Fill.font_data().into());
-    body.push("icons".into());
-    strong.push("icons".into());
+    for list in [&mut body, &mut strong] {
+        list.extend(["icons".into(), "brands".into()]);
+    }
     // Marks and stars, in pack names too, that Segoe UI itself lacks.
     if let Ok(data) = std::fs::read(dir.join("seguisym.ttf")) {
         fonts.font_data.insert("symbols".into(), FontData::from_owned(data).into());
@@ -445,6 +456,13 @@ fn fonts(a: &Appearance, wanted: u8) -> FontDefinitions {
             [&mut body, &mut strong, &mut mono].into_iter().for_each(|list| list.push((*file).into()));
         }
     }
+    // Windows has a real 600 weight of Segoe UI only; for the other fonts a browser takes bold.
+    let mut semi = strong.clone();
+    if strong.first().is_some_and(|f| f == FONTS[0].2) && let Ok(data) = std::fs::read(dir.join("seguisb.ttf")) {
+        fonts.font_data.insert("semi".into(), FontData::from_owned(data).into());
+        semi.insert(0, "semi".into());
+    }
+    fonts.families.insert(FontFamily::Name("semi".into()), semi);
     fonts.families.insert(FontFamily::Monospace, mono);
     fonts.families.insert(FontFamily::Proportional, body);
     fonts.families.insert(FontFamily::Name("bold".into()), strong);
@@ -470,17 +488,56 @@ pub fn bold(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("bold".into()))
 }
 
+/// CSS font-weight 600.
+pub fn semi(size: f32) -> FontId {
+    FontId::new(size, FontFamily::Name("semi".into()))
+}
+
+/// Text as a browser shows it: every run of blanks is one space.
+pub fn tidy(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Text with the 1.5 line height the current app gives everything that sets no other.
 pub fn label(ui: &mut Ui, text: &str, size: f32, color: Color32) -> Response {
-    ui.add(Label::new(RichText::new(text).size(size).color(color)).wrap())
+    para(ui, text, size, color, 1.5)
 }
 
 pub fn heading(ui: &mut Ui, text: &str, size: f32, color: Color32) -> Response {
-    ui.add(Label::new(RichText::new(text).font(bold(size)).color(color)).wrap())
+    ui.add(Label::new(RichText::new(text).font(bold(size)).color(color).line_height(Some(size * 1.5))).wrap())
+}
+
+pub fn subhead(ui: &mut Ui, text: &str, size: f32, color: Color32) -> Response {
+    ui.add(Label::new(RichText::new(text).font(semi(size)).color(color).line_height(Some(size * 1.5))).wrap())
 }
 
 /// A paragraph with the current app's line height, a multiple of its size.
 pub fn para(ui: &mut Ui, text: &str, size: f32, color: Color32, line: f32) -> Response {
     ui.add(Label::new(RichText::new(text).size(size).color(color).line_height(Some(size * line))).wrap())
+}
+
+/// The dashed outline of a drop zone, with MEW's rounded corners.
+pub fn dashes(rect: Rect, color: Color32) -> Vec<Shape> {
+    let r = rect.shrink(1.0);
+    let mut line = vec![];
+    for (corner, from) in [(r.right_top() + vec2(-7.0, 7.0), -90.0_f32), (r.right_bottom() - vec2(7.0, 7.0), 0.0), (r.left_bottom() + vec2(7.0, -7.0), 90.0), (r.left_top() + vec2(7.0, 7.0), 180.0)] {
+        line.extend((0..=4).map(|i| corner + 7.0 * Vec2::angled((from + 22.5 * i as f32).to_radians())));
+    }
+    line.push(line[0]);
+    Shape::dashed_line(&line, Stroke::new(2.0, color), 7.0, 5.0)
+}
+
+/// The outlined upload arrow of the drop zones, which is a drawing and not a Font Awesome icon there.
+pub fn upload_arrow(p: &egui::Painter, center: Pos2, size: f32, color: Color32) {
+    let at = |x: f32, y: f32| center + (vec2(x, y) - Vec2::splat(12.0)) * size / 24.0;
+    let pen = Stroke::new(size / 12.0, color);
+    for line in [
+        vec![at(3.0, 15.0), at(3.0, 19.0), at(3.6, 20.4), at(5.0, 21.0), at(19.0, 21.0), at(20.4, 20.4), at(21.0, 19.0), at(21.0, 15.0)],
+        vec![at(7.0, 8.0), at(12.0, 3.0), at(17.0, 8.0)],
+        vec![at(12.0, 3.0), at(12.0, 15.0)],
+    ] {
+        p.line(line, pen);
+    }
 }
 
 /// A bare panel of a fixed width.
@@ -499,13 +556,40 @@ pub fn strip(ui: &mut Ui, t: &Look, title: &str) {
     strip_in(ui, t, title, vec2(17.0, 39.0), 12.0, 1.44);
 }
 
+/// The strip over a page that fills the window; its title and buttons are drawn by the page.
+pub fn tall_strip(ui: &mut Ui, t: &Look, height: f32) {
+    strip_in(ui, t, "", vec2(17.0, height), 12.0, 1.44);
+}
+
+/// Where a page that fills the window goes.
+pub fn whole(ui: &Ui) -> Rect {
+    Rect::from_min_max(ui.available_rect_before_wrap().min + vec2(7.0, 12.75), ui.available_rect_before_wrap().max - vec2(9.0, 12.75))
+}
+
+/// A count in the strip, as a pill. Returns its right edge.
+pub fn pill(ui: &Ui, left: Pos2, text: &str) -> f32 {
+    let galley = ui.painter().layout_no_wrap(text.into(), semi(10.5), Color32::WHITE);
+    let rect = Align2::LEFT_CENTER.anchor_size(left, vec2(galley.size().x + 17.0, 20.75));
+    ui.painter().rect_stroke(rect, 11, Stroke::new(1.0, Color32::from_white_alpha(115)), StrokeKind::Inside);
+    ui.painter().galley(rect.center() - galley.size() / 2.0, galley, Color32::WHITE);
+    rect.right()
+}
+
 /// `size` is the text's left edge and the strip's height.
 fn strip_in(ui: &mut Ui, t: &Look, title: &str, size: Vec2, font: f32, spacing: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), size.y), Sense::hover());
     let shape = CornerRadius { nw: 6, ne: 6, sw: 10, se: 10 };
     ui.painter().rect_filled(rect, shape, t.accent_dark);
     ui.painter().rect_filled(rect.with_max_y(rect.max.y - 3.0), shape, t.accent);
-    let (pos, title) = (rect.left_center() + vec2(size.x, -1.5), title.to_uppercase());
+    let mut pos = rect.left_center() + vec2(size.x, -1.5);
+    let mut title = title.to_uppercase();
+    // A leading icon stands 7.5 before the text.
+    if let Some((glyph, rest)) = title.split_once("  ") {
+        pos.x = spaced(ui, pos, glyph, bold(font), Color32::WHITE, 0.0) + 7.5;
+        // Sky Converter's icon brings its own margin on top of that.
+        pos.x += if rest.starts_with(' ') { 7.5 } else { 0.0 };
+        title = rest.trim_start().into();
+    }
     spaced(ui, pos + vec2(0.0, 1.0), &title, bold(font), Color32::from_black_alpha(56), spacing);
     spaced(ui, pos, &title, bold(font), Color32::WHITE, spacing);
 }
@@ -517,12 +601,12 @@ pub fn card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl FnOnce
 
 /// A Home card, whose title is larger.
 pub fn home_card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-    card_in(ui, t, width, Margin { left: 24, right: 24, top: 14, bottom: 24 }, |ui| strip_in(ui, t, title, vec2(15.5, 41.0), 14.25, 0.86), body)
+    card_in(ui, t, width, Margin { left: 24, right: 24, top: 15, bottom: 24 }, |ui| strip_in(ui, t, title, vec2(15.5, 40.2), 14.25, 0.86), body)
 }
 
 /// An Appearance card: its rows bring their own padding.
 pub fn row_card<R>(ui: &mut Ui, t: &Look, title: &str, width: f32, body: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-    card_in(ui, t, width, Margin { left: 18, right: 18, top: 6, bottom: 2 }, |ui| strip_in(ui, t, title, vec2(18.5, 39.0), 12.0, 1.44), |ui| {
+    card_in(ui, t, width, Margin { left: 18, right: 20, top: 6, bottom: 2 }, |ui| strip_in(ui, t, title, vec2(18.5, 39.0), 12.0, 1.44), |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         body(ui)
     })
@@ -585,12 +669,17 @@ pub fn button(ui: &mut Ui, t: &Look, text: &str, main: bool) -> Response {
 }
 
 /// A button with its own font size, padding and, if wanted, width.
-pub fn button_in(ui: &mut Ui, t: &Look, text: &str, main: bool, font: f32, pad: Vec2, width: Option<f32>) -> Response {
+pub fn button_in(ui: &mut Ui, t: &Look, text: &str, main: bool, size: f32, pad: Vec2, width: Option<f32>) -> Response {
+    button_font(ui, t, text, main, FontId::proportional(size), pad, width)
+}
+
+pub fn button_font(ui: &mut Ui, t: &Look, text: &str, main: bool, font_id: FontId, pad: Vec2, width: Option<f32>) -> Response {
+    let font = font_id.size;
     let (fill, edge, color, glow) =
         if main { (t.accent, t.accent_dark, Color32::WHITE, 1.06) } else { (t.button, t.button_edge, t.button_text, 1.04) };
     let on = ui.is_enabled();
     let mut job = text::LayoutJob::default();
-    let format = TextFormat { font_id: FontId::proportional(font), color, extra_letter_spacing: font * 0.03, ..Default::default() };
+    let format = TextFormat { font_id, color, extra_letter_spacing: font * 0.03, ..Default::default() };
     job.append(&text.to_uppercase(), 0.0, format);
     let galley = ui.painter().layout_job(job);
     let size = vec2(width.unwrap_or(galley.size().x + pad.x * 2.0 + 4.0), font * 1.5 + pad.y * 2.0 + 4.0);
@@ -614,17 +703,27 @@ pub fn choice_in<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[
     let mut picked = None;
     // A row's right-aligned side fills from the right, so the options go in backwards there.
     let backwards = ui.layout().prefer_right_to_left();
-    ui.horizontal(|ui| {
+    let mut body = |ui: &mut Ui| {
         ui.spacing_mut().item_spacing.x = gap;
         let count = options.len() as f32;
         let width = fill.then(|| (ui.available_width() - gap * (count - 1.0)) / count);
         for i in 0..options.len() {
             let (value, text) = &options[if backwards { options.len() - 1 - i } else { i }];
-            if button_in(ui, t, text, *value == now, 11.25, vec2(9.0, 4.8), width).clicked() && *value != now {
+            // Joined buttons show the chosen one in semibold.
+            let font = if gap == 0.0 && *value == now { semi(11.25) } else { FontId::proportional(11.25) };
+            if button_font(ui, t, text, *value == now, font, vec2(9.0, 4.8), width).clicked() && *value != now {
                 picked = Some(*value);
             }
         }
-    });
+    };
+    if backwards {
+        // Joined buttons sit in a thin frame.
+        ui.add_space(1.0);
+        let all = ui.scope(body).response.rect;
+        ui.painter().rect_stroke(all, 5, Stroke::new(1.0, t.strong), StrokeKind::Outside);
+    } else {
+        ui.horizontal(body);
+    }
     picked
 }
 
@@ -653,7 +752,7 @@ pub fn toggle(ui: &mut Ui, t: &Look, on: bool, name: &str) -> Response {
 }
 
 pub fn text_box(ui: &mut Ui, text: &mut String, hint: &str) -> Response {
-    ui.add(TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(11.0, 7.0)).font(FontId::proportional(12.0)))
+    ui.add(TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY).margin(vec2(12.0, 8.0)).min_size(vec2(0.0, 35.5)).align(Align2::LEFT_CENTER).font(FontId::proportional(12.0)))
 }
 
 pub fn bar(ui: &mut Ui, t: &Look, percent: f32) {
@@ -732,6 +831,6 @@ mod tests {
     #[test]
     fn pack_names_lose_their_codes() {
         let look = Look::new(true, &Appearance::default());
-        assert_eq!(look.coded("§aGreen §l§zBold§r §", 12.0, Color32::RED).text, "Green §zBold §");
+        assert_eq!(look.coded(" §aGreen  §l §zBold§r §", FontId::proportional(12.0), Color32::RED).text, "Green §zBold §");
     }
 }

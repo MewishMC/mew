@@ -5,9 +5,8 @@ use super::{
     viewer_model::{Camera, ITEM_MARGIN, Item, SPIN_FPS, SPIN_FRAMES},
     viewer_parts::*,
 };
-use crate::{backend::*, cx::*, look::*};
+use crate::{icon, backend::*, cx::*, look::*};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use image::RgbaImage;
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::{Arc, mpsc::Receiver}, time::Duration};
@@ -296,7 +295,7 @@ impl Items {
                             let size = (160.0 * ui.pixels_per_point()).round() as u32;
                             gl.paint(ui, rect, None, Some(item.scene(spins.then_some(step), camera, size)));
                             label(ui, name, 11.25, t.muted);
-                            let text = if spins { format!("{} Save GIF", icon::FILM_STRIP) } else { format!("{} Save PNG", icon::IMAGE) };
+                            let text = if spins { format!("{} Save GIF", icon::FILM) } else { format!("{} Save PNG", icon::IMAGE) };
                             if button(ui, &t, &text, false).clicked() {
                                 let file = format!("{}-{}-{}.{}", safe_name(&self.place.pack), safe_name(&s.name), name.to_lowercase(), if spins { "gif" } else { "png" });
                                 let (item, mut frame) = (item.clone(), 0);

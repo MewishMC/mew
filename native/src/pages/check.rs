@@ -1,7 +1,6 @@
 //! Pack Check: says why a Bedrock pack is not working and saves a fixed copy.
-use crate::{PORTER, backend::*, cx::*, look::*};
+use crate::{icon, PORTER, backend::*, cx::*, look::*};
 use eframe::egui::*;
-use egui_phosphor::fill as icon;
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
@@ -122,15 +121,15 @@ impl Page {
     pub fn ui(&mut self, ui: &mut Ui, cx: &mut Cx) {
         self.poll(cx);
         let t = cx.look;
-        let area = ui.available_rect_before_wrap();
-        let size = vec2((area.width() - 30.0).min(1080.0), area.height() - 37.0);
+        let area = whole(ui);
+        let size = vec2(area.width().min(1180.0), area.height());
         let shell = Rect::from_center_size(area.center(), size);
         ui.scope_builder(UiBuilder::new().max_rect(shell), |ui| {
             panel(ui, &t, size.x, Margin::ZERO, |ui| {
                 ui.set_min_height(size.y);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                strip(ui, &t, &format!("{}  Pack Check", icon::CLIPBOARD_TEXT));
-                let inner = Rect::from_min_max(pos2(shell.left() + 22.0, ui.cursor().top() + 15.0), shell.max - vec2(22.0, 22.0));
+                strip(ui, &t, &format!("{}  Pack Check", icon::CLIPBOARD_CHECK));
+                let inner = Rect::from_min_max(pos2(shell.left() + 24.5, ui.cursor().top() + 15.0), shell.max - vec2(24.5, 24.5));
                 let mut ui = ui.new_child(UiBuilder::new().max_rect(inner));
                 label(&mut ui, "Drop a Bedrock pack to see why it is not working. MEW reads it here on your computer, and your file is never changed.", 12.0, t.muted);
                 let body = inner.with_min_y(ui.min_rect().bottom() + 15.0);
@@ -151,8 +150,8 @@ impl Page {
         if let Some(path) = self.drop_area(ui, &t) {
             self.check_file(cx, path);
         }
-        let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 31.0), Sense::hover());
-        spaced(ui, pos2(head.left() + 3.0, head.bottom() - 14.0), "OR CHECK ONE YOU HAVE INSTALLED", bold(9.9), t.muted, 0.6);
+        let (head, _) = ui.allocate_exact_size(vec2(ui.available_width(), 31.6), Sense::hover());
+        spaced(ui, pos2(head.left() + 3.0, head.bottom() - 14.0), "OR CHECK ONE YOU HAVE INSTALLED", semi(9.9), t.faint, 0.6);
         if self.packs.is_empty() {
             if self.listing.is_none() {
                 ui.add_space(6.0);
@@ -167,7 +166,7 @@ impl Page {
         ScrollArea::vertical().id_salt("packs").auto_shrink(false).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             for (i, p) in self.packs.iter().enumerate() {
-                let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
+                let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 38.5), Sense::click());
                 let active = matches!(&self.source, Some(Source::Installed(d)) if *d == p.dir);
                 r.widget_info(|| WidgetInfo::selected(Role::Button, true, active, &p.name));
                 if r.gained_focus() {
@@ -183,7 +182,7 @@ impl Page {
                     }
                     let at = Rect::from_center_size(rect.left_center() + vec2(20.75, 0.0), Vec2::splat(26.0));
                     pack_icon(ui, &t, at, 6, p.icon.as_ref());
-                    let name = fit(ui, &p.name, FontId::proportional(11.7), color, rect.right() - at.right() - 14.5);
+                    let name = fit(ui, &tidy(&p.name), FontId::proportional(11.7), color, rect.right() - at.right() - 14.5);
                     ui.painter().galley(pos2(at.right() + 7.5, rect.center().y - name.size().y / 2.0), name, color);
                 }
                 if r.on_hover_cursor(CursorIcon::PointingHand).clicked() {
@@ -203,20 +202,18 @@ impl Page {
         if hot {
             ui.painter().rect_filled(rect, 8, t.accent_soft);
         }
-        let r = rect.shrink(1.0);
-        let corners = [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
-        ui.painter().extend(Shape::dashed_line(&corners, Stroke::new(2.0, if hot { t.accent } else { t.strong }), 7.0, 5.0));
+        ui.painter().extend(dashes(rect, if hot { t.accent } else { t.strong }));
         let mid = rect.center();
         let checking = self.checking.is_some();
         let main = if checking { format!("Reading {}...", self.file_name) } else { "Drop a .mcpack here".into() };
         let line = fit(ui, &main, FontId::proportional(11.7), t.text2, rect.width() - 26.0);
-        let top = if checking { mid.y + 5.0 } else { mid.y - 5.0 };
+        let top = if checking { mid.y + 5.0 } else { mid.y - 6.7 };
         ui.painter().galley(pos2(mid.x - line.size().x / 2.0, top), line, t.text2);
         if checking {
             Spinner::new().size(20.0).color(t.accent).paint_at(ui, Rect::from_center_size(mid - vec2(0.0, 12.0), Vec2::splat(20.0)));
         } else {
             ui.painter().text(mid - vec2(0.0, 21.0), Align2::CENTER_CENTER, icon::CLOUD_ARROW_UP, FontId::proportional(24.0), t.accent);
-            ui.painter().text(mid + vec2(0.0, 24.0), Align2::CENTER_CENTER, "or click to browse", FontId::proportional(10.5), t.muted);
+            ui.painter().text(mid + vec2(0.0, 22.2), Align2::CENTER_CENTER, "or click to browse", FontId::proportional(10.5), t.dim);
         }
         zone.widget_info(|| WidgetInfo::labeled(Role::Button, true, &main));
         if zone.on_hover_cursor(CursorIcon::PointingHand).clicked() {
@@ -244,13 +241,13 @@ impl Page {
                 } else if self.result.is_some() {
                     self.report(ui, cx);
                 } else {
-                    blank(ui, rect.height(), 95.0, |ui| {
-                        ui.label(RichText::new(icon::CLIPBOARD_TEXT).size(32.0).color(t.muted));
+                    blank(ui, rect.height(), 104.0, |ui| {
+                        ui.label(RichText::new(icon::CLIPBOARD_CHECK).size(32.0).color(t.muted));
                         ui.add_space(5.0);
                         label(ui, "Pick a pack to see why it is not working.", 12.75, t.muted);
                         ui.add_space(7.5);
                         ui.set_max_width(320.0);
-                        label(ui, "Nothing is uploaded anywhere. The pack is read on this computer.", 10.8, t.muted);
+                        label(ui, "Nothing is uploaded anywhere. The pack is read on this computer.", 10.8, t.faint);
                     });
                 }
             });
@@ -352,7 +349,7 @@ fn pack_icon(ui: &Ui, t: &Look, rect: Rect, radius: u8, image: Option<&TextureHa
         }
         None => {
             ui.painter().rect_filled(rect, radius, t.hover);
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::PACKAGE, FontId::proportional(12.0), t.muted);
+            ui.painter().text(rect.center(), Align2::CENTER_CENTER, icon::BOX, FontId::proportional(12.0), t.muted);
         }
     }
     ui.painter().rect_stroke(rect, radius, Stroke::new(1.0, t.line), StrokeKind::Inside);
@@ -442,9 +439,9 @@ fn header(parent: &mut Ui, t: &Look, r: &Value, image: Option<&TextureHandle>) {
 fn issue(ui: &mut Ui, t: &Look, it: &Value) {
     let level = text(it, "level");
     let (glyph, color, edge) = match level {
-        "error" => (icon::X_CIRCLE, RED, RED),
-        "warn" => (icon::WARNING, ORANGE, ORANGE),
-        _ => (icon::INFO, t.muted, t.strong),
+        "error" => (icon::CIRCLE_XMARK, RED, RED),
+        "warn" => (icon::TRIANGLE_EXCLAMATION, ORANGE, ORANGE),
+        _ => (icon::CIRCLE_INFO, t.muted, t.strong),
     };
     let back = ui.painter().add(Shape::Noop);
     let card = Frame::new().inner_margin(Margin { left: 13, right: 10, top: 9, bottom: 9 }).show(ui, |ui| {
@@ -459,7 +456,7 @@ fn issue(ui: &mut Ui, t: &Look, it: &Value) {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     let count = it["count"].as_u64().unwrap_or(0).to_string();
-                    let pill = (count != "0" && count != "1").then(|| fit(ui, &count, bold(9.6), t.muted, f32::INFINITY));
+                    let pill = (count != "0" && count != "1").then(|| fit(ui, &count, semi(9.6), t.muted, f32::INFINITY));
                     let room = pill.as_ref().map_or(0.0, |p| p.size().x + 18.0);
                     ui.scope(|ui| {
                         ui.set_max_width(ui.available_width() - room);
@@ -511,7 +508,7 @@ fn done(ui: &mut Ui, cx: &Cx, fixed: &Value) {
     let frame = Frame::new().fill(t.accent_soft).stroke(Stroke::new(1.0, accent_border(&t))).corner_radius(10);
     frame.inner_margin(Margin { left: 13, right: 13, top: 12, bottom: 12 }).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        heading(ui, &format!("{}  Fixed copy saved", icon::CHECK_CIRCLE), 12.3, t.accent_light);
+        heading(ui, &format!("{}  Fixed copy saved", icon::CIRCLE_CHECK), 12.3, t.accent_light);
         ui.add_space(4.5);
         let path = text(fixed, "outputPath");
         let mut job = text::LayoutJob::simple(path.into(), FontId::proportional(10.2), t.muted, f32::INFINITY);
