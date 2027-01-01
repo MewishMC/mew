@@ -13,8 +13,10 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 const userAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -117,46 +119,52 @@ func ExtractFolderFiles(client *http.Client, folderURL string) ([]FileEntry, err
 		return nil, fmt.Errorf("could not find a Google Drive folder id in the link")
 	}
 
-	var files []FileEntry
+	var mu sync.Mutex
 	visited := map[string]bool{}
-	pages := 0
+	slots := make(chan struct{}, 8)
 
-	var walk func(id string, depth int) error
-	walk = func(id string, depth int) error {
-		if visited[id] || depth > maxFolderDepth || pages >= maxFolderPages || len(files) >= maxFolderFiles {
-			return nil
+	// Subfolders are read side by side, since a big shelf has many, but files keep the order Drive shows them in.
+	var walk func(id string, depth int) ([]FileEntry, error)
+	walk = func(id string, depth int) ([]FileEntry, error) {
+		mu.Lock()
+		skip := visited[id] || depth > maxFolderDepth || len(visited) >= maxFolderPages
+		if !skip {
+			visited[id] = true
 		}
-		visited[id] = true
-		pages++
+		mu.Unlock()
+		if skip {
+			return nil, nil
+		}
 
+		slots <- struct{}{}
 		entries, err := listFolder(client, id)
+		<-slots
 		if err != nil {
-			if depth > 0 {
-				// A subfolder can be private while the folder holding it is
-				// public; skip that one instead of losing the whole batch.
-				return nil
-			}
-			return err
+			return nil, err
 		}
 
-		for _, e := range entries {
-			if e.isFolder {
-				if err := walk(e.id, depth+1); err != nil {
-					return err
-				}
+		found := make([][]FileEntry, len(entries))
+		var wg sync.WaitGroup
+		for i, e := range entries {
+			if !e.isFolder {
+				found[i] = []FileEntry{{Name: e.name, URL: DownloadURL(e.id)}}
 				continue
 			}
-			files = append(files, FileEntry{Name: e.name, URL: DownloadURL(e.id)})
-			if len(files) >= maxFolderFiles {
-				return nil
-			}
+			wg.Go(func() {
+				// A subfolder can be private while the folder holding it is public; that one is skipped
+				// instead of losing the whole batch.
+				found[i], _ = walk(e.id, depth+1)
+			})
 		}
-		return nil
+		wg.Wait()
+		return slices.Concat(found...), nil
 	}
 
-	if err := walk(rootID, 0); err != nil {
+	files, err := walk(rootID, 0)
+	if err != nil {
 		return nil, err
 	}
+	files = files[:min(len(files), maxFolderFiles)]
 	if len(files) == 0 {
 		return nil, fmt.Errorf("no files found in the Google Drive folder")
 	}
