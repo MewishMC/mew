@@ -651,7 +651,8 @@ impl Session {
                 if on {
                     let c = pic.right_top() + vec2(-8.0, 8.0);
                     ui.painter().circle_filled(c, 7.5, t.accent);
-                    ui.painter().text(c, Align2::CENTER_CENTER, "✓", bold(9.0), Color32::from_rgb(0x12, 0x06, 0x0c));
+                    let tick = vec![c + vec2(-3.5, 0.0), c + vec2(-1.0, 2.5), c + vec2(3.5, -2.5)];
+                    ui.painter().add(Shape::line(tick, Stroke::new(1.8, Color32::from_rgb(0x12, 0x06, 0x0c))));
                 }
                 seen.insert(tex.rel.clone());
                 let r = r.on_hover_cursor(CursorIcon::PointingHand);
@@ -936,6 +937,7 @@ impl Session {
             p.extend(Shape::dashed_line(&ends, Stroke::new(1.0, BLUE), 3.0, 3.0));
         }
         if let Some(f) = &self.float {
+            let p = p.with_clip_rect(canvas.intersect(ui.clip_rect()));
             let rect = Rect::from_min_max(at(f.x, f.y), at(f.x + f.w, f.y + f.h));
             p.image(f.gpu.id(), rect, FULL, Color32::from_white_alpha(204));
             let corners = |r: Rect| [r.left_top(), r.right_top(), r.right_bottom(), r.left_bottom(), r.left_top()];
@@ -1192,7 +1194,7 @@ impl Session {
             row(ui, "Amount", &mut a.amount, (0, 100), "%", false);
             label(ui, "Recolours the texture to that colour and keeps its shading. 0% leaves the colours alone; the Hue/Sat/Bright rows above then shift the result.", 10.5, t.muted);
             label(ui, "Live preview — applies this to the active layer (inside the selection if one exists). Numbers carry over as you switch textures.", 10.5, t.muted);
-            let done = actions(ui, &t, &["Reset", "Cancel (Esc)", "✓ Apply (Enter)"]);
+            let done = actions(ui, &t, &["Reset", "Cancel (Esc)", &format!("{} Apply (Enter)", icon::CHECK)]);
             done.or(ui.input(|i| i.key_pressed(Key::Enter)).then_some(2))
         });
         if modal.inner == Some(0) {
