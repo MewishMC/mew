@@ -162,10 +162,12 @@ fn content(node: &Node, axis: usize, own: Known, largest: bool) -> f64 {
         return natural(node, axis, None, own).unwrap_or(0.0);
     }
     if node.kind == "grid" {
-        let cells: Vec<Known> = node.children.iter().map(|c| size(c, own, &ALONE)).collect();
-        let cell = cells.iter().filter_map(|c| c[axis]).fold(0.0, f64::max);
+        let cells: Vec<Known> = node.children.iter().chain(node.cell.as_deref()).map(|c| size(c, own, &ALONE)).collect();
+        let largest = |axis: usize| cells.iter().filter_map(|c| c[axis]).fold(0.0, f64::max);
+        let cell = largest(axis);
         let count = match pair(node.props.get("grid_dimensions")) {
             Some(d) => d[axis],
+            None if axis == 1 && rows_wrap(node) => own[0].map_or(1.0, |room| (cells.len() as f64 / columns(room, largest(0))).ceil()),
             None if axis == 0 => cells.len() as f64,
             None => 1.0,
         };
@@ -296,6 +298,9 @@ fn push<'a>(placed: Placed<'a>, out: &mut Vec<Placed<'a>>) {
             }
         } else if node.kind == "grid" {
             at = grid_place(node, child, [w, h], own);
+        } else if let Some(area) = dropdown_area(node, child).and_then(|name| above(out, me, name)) {
+            // An open list stays inside the area it names, over its button if it has to.
+            at[1] = at[1].min(area[1] + area[3] - own[1] - y).max(area[1] - y);
         } else if child.kind == "scrollbar_box" {
             at[1] = 0.0;
         } else if child.kind == "slider_box" {
@@ -307,6 +312,29 @@ fn push<'a>(placed: Placed<'a>, out: &mut Vec<Placed<'a>>) {
     }
 }
 
+/// The name of the area a dropdown's content has to stay in, when `child` is such content.
+fn dropdown_area<'a>(node: &'a Node, child: &Node) -> Option<&'a str> {
+    let button = node.children.iter().find(|c| c.kind == "dropdown" && c.text("dropdown_content_control") == Some(&child.name))?;
+    button.text("dropdown_area")
+}
+
+/// The closest control of this name that `from` lies in.
+fn above(out: &[Placed], mut from: usize, name: &str) -> Option<[f64; 4]> {
+    while out[from].node.name != name {
+        from = out[from].parent?;
+    }
+    Some(out[from].rect)
+}
+
+/// Whether a grid starts a new row once its width is full.
+fn rows_wrap(grid: &Node) -> bool {
+    grid.text("grid_rescaling_type") == Some("horizontal")
+}
+
+fn columns(room: f64, cell: f64) -> f64 {
+    if cell > 0.0 { (room / cell + 0.001).floor().max(1.0) } else { 1.0 }
+}
+
 /// Where a grid puts one cell.
 fn grid_place(grid: &Node, child: &Node, room: [f64; 2], own: [f64; 2]) -> [f64; 2] {
     let dims = pair(grid.props.get("grid_dimensions"));
@@ -314,12 +342,14 @@ fn grid_place(grid: &Node, child: &Node, room: [f64; 2], own: [f64; 2]) -> [f64;
     let at = match (pair(child.props.get("grid_position")), child.item) {
         (Some(p), _) => p,
         (None, Some(i)) => {
-            let columns = if own[0] > 0.0 { (room[0] / own[0] + 0.001).floor().max(1.0) } else { 1.0 };
+            let columns = columns(room[0], own[0]);
             [i as f64 % columns, (i as f64 / columns).floor()]
         }
         _ => [0.0, 0.0],
     };
-    [at[0] * step[0], at[1] * step[1]]
+    // What does not fill another column is shared by both sides.
+    let side = if dims.is_none() && rows_wrap(grid) { ((room[0] - columns(room[0], own[0]) * own[0]) / 2.0).max(0.0) } else { 0.0 };
+    [side + at[0] * step[0], at[1] * step[1]]
 }
 
 #[cfg(test)]

@@ -70,6 +70,19 @@ pub struct Node {
     pub thumb: Cell<f64>,
     /// Position in the parent's collection, or among the items made from one template.
     pub item: Option<usize>,
+    /// What an empty grid would repeat: it keeps the room of one such cell.
+    pub cell: Option<Box<Node>>,
+}
+
+/// How many cells a grid shows while the game's own data is not there.
+fn item_count(props: &Map<String, Value>) -> usize {
+    let count = match (pair(props.get("grid_dimensions")), props.get("maximum_grid_items").and_then(Value::as_f64)) {
+        _ if props.contains_key("grid_dimension_binding") => 0.0,
+        (Some([w, h]), _) => w * h,
+        (None, Some(max)) if props.contains_key("grid_rescaling_type") => max,
+        _ => 0.0,
+    };
+    count.min(1000.0) as usize
 }
 
 impl Node {
@@ -432,31 +445,33 @@ impl Build<'_> {
             let name = name.as_str();
             self.control(name, base, value.as_object()?, &below, &scope)
         }).collect();
+        let mut cell = None;
         if kind == "grid" {
-            children.extend(self.items(&props, &below, &scope));
+            let count = item_count(&props);
+            children.extend(self.items(&props, &below, &scope, count));
+            if children.is_empty() && props.contains_key("grid_rescaling_type") {
+                // Nothing of this cell is shown, so it has nothing to report either.
+                let notes = self.notes.borrow().len();
+                cell = self.items(&props, &below, &scope, 1).pop().map(Box::new);
+                self.notes.borrow_mut().truncate(notes);
+            }
         }
         let dims = pair(props.get("grid_dimensions")).unwrap_or([1.0, 1.0]);
         for child in children.iter_mut().filter(|c| c.item.is_none() && props.contains_key("collection_name")) {
             let place = pair(child.props.get("grid_position")).filter(|_| kind == "grid").map(|p| p[0] + p[1] * dims[0]);
             child.item = child.number("collection_index").or(place).map(|i| i as usize);
         }
-        Some(Node { name: name.into(), base: shown_base, kind, props, children, visible: Cell::new(true), thumb: Cell::new(1.0), item: None })
+        Some(Node { name: name.into(), base: shown_base, kind, props, children, visible: Cell::new(true), thumb: Cell::new(1.0), item: None, cell })
     }
 
     /// The cells a grid makes from its template.
-    fn items(&self, props: &Map<String, Value>, place: &Place, scope: &Rc<Scope>) -> Vec<Node> {
+    fn items(&self, props: &Map<String, Value>, place: &Place, scope: &Rc<Scope>, count: usize) -> Vec<Node> {
         let Some(template) = props.get("grid_item_template").and_then(Value::as_str) else { return vec![] };
-        let count = match (pair(props.get("grid_dimensions")), props.get("maximum_grid_items").and_then(Value::as_f64)) {
-            _ if props.contains_key("grid_dimension_binding") => 0.0,
-            (Some([w, h]), _) => w * h,
-            (None, Some(max)) if props.contains_key("grid_rescaling_type") => max,
-            _ => 0.0,
-        };
         let template = qualify(template, &place.space);
         let Some(raw) = self.raw(&template) else { return vec![] };
         let name = template.split_once('.').map_or(template.as_str(), |t| t.1);
         let place = Place { space: namespace(&template).into(), ..place.clone() };
-        (0..count.min(1000.0) as usize).filter_map(|i| {
+        (0..count).filter_map(|i| {
             let mut node = self.control(name, raw.base.clone(), &raw.props, &place, scope)?;
             node.item = Some(i);
             Some(node)
