@@ -73,6 +73,31 @@ func (a *App) buildMcpackBytes(zipBytes []byte, fileName string, manifestDesc st
 	}
 
 	for _, file := range reader.File {
+		newName := file.Name
+		newName = strings.Replace(newName, "netherite_layer_1", "netherite_1", 1)
+		newName = strings.Replace(newName, "netherite_layer_2", "netherite_2", 1)
+		newName = strings.Replace(newName, "totem_of_undying", "totem", 1)
+
+		// Only the manifest changes, so everything else keeps its compressed bytes.
+		if file.Method == zip.Deflate && !strings.EqualFold(file.Name, "manifest.json") {
+			raw, err := file.OpenRaw()
+			if err != nil {
+				writer.Close()
+				return nil, fmt.Errorf("failed to open file in zip: %v", err)
+			}
+			header := file.FileHeader
+			header.Name = newName
+			w, err := writer.CreateRaw(&header)
+			if err == nil {
+				_, err = io.Copy(w, raw)
+			}
+			if err != nil {
+				writer.Close()
+				return nil, fmt.Errorf("failed to copy file in zip: %v", err)
+			}
+			continue
+		}
+
 		rc, err := file.Open()
 		if err != nil {
 			writer.Close()
@@ -84,11 +109,6 @@ func (a *App) buildMcpackBytes(zipBytes []byte, fileName string, manifestDesc st
 			writer.Close()
 			return nil, fmt.Errorf("failed to read file data: %v", err)
 		}
-
-		newName := file.Name
-		newName = strings.Replace(newName, "netherite_layer_1", "netherite_1", 1)
-		newName = strings.Replace(newName, "netherite_layer_2", "netherite_2", 1)
-		newName = strings.Replace(newName, "totem_of_undying", "totem", 1)
 
 		f, err := writer.Create(newName)
 		if err != nil {
