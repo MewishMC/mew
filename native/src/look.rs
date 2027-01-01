@@ -114,12 +114,6 @@ pub fn data_uri(uri: &str) -> Option<Vec<u8>> {
     BASE64_STANDARD.decode(uri.split_once(',')?.1).ok()
 }
 
-/// Decodes a data URI's picture, ready to become a texture.
-pub fn decode_image(uri: &str) -> Option<ColorImage> {
-    let img = image::load_from_memory(&data_uri(uri)?).ok()?.into_rgba8();
-    Some(ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], &img))
-}
-
 pub fn to_data_uri(mime: &str, data: &[u8]) -> String {
     format!("data:{mime};base64,{}", BASE64_STANDARD.encode(data))
 }
@@ -613,11 +607,6 @@ pub fn button_in(ui: &mut Ui, t: &Look, text: &str, main: bool, font: f32, pad: 
     }
     response.widget_info(|| WidgetInfo::labeled(Role::Button, on, text));
     response.on_hover_cursor(CursorIcon::PointingHand)
-}
-
-/// Joined choice buttons; returns the one clicked.
-pub fn choice<T: Copy + PartialEq>(ui: &mut Ui, t: &Look, now: T, options: &[(T, &str)]) -> Option<T> {
-    choice_in(ui, t, now, options, 6.0, false)
 }
 
 /// `gap` lies between the buttons; `fill` shares the row's width equally.

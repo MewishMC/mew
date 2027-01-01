@@ -309,7 +309,8 @@ pub struct Page {
     deleting: Option<Reply>,
     exporting: Option<Reply>,
     exporter: exporter::Page,
-    stage: jsonui::Page,
+    /// Only while it is shown, as it holds the pack's and the vanilla UI files.
+    stage: Option<jsonui::Page>,
     asked_debug: Option<Reply>,
     debug: bool,
     sky_debug: bool,
@@ -434,6 +435,9 @@ impl Page {
         let t = cx.look;
         let screen = ui.ctx().content_rect();
         let wide = self.open.as_ref().unwrap().json_ui;
+        if !wide {
+            self.stage = None;
+        }
         let width = if wide { (screen.width() * 0.95).min(1500.0) } else { (screen.width() * 0.9).min(600.0) } - 30.0;
         let height = screen.height() * 0.9 - 30.0;
         let frame = Frame::new().fill(t.surface).stroke(Stroke::new(2.0, t.ring)).corner_radius(6).inner_margin(15);
@@ -444,9 +448,10 @@ impl Page {
             if wide {
                 ui.set_height(height);
                 close = self.head(ui, cx);
-                // MERGE(jsonui): set the page's `pack` to `open.place.pack` first, and set `json_ui` to false
-                // when its ui() says it closed.
-                self.stage.ui(ui, cx);
+                let open = self.open.as_mut().unwrap();
+                let stage = self.stage.get_or_insert_with(|| jsonui::Page::new(open.place.pack.clone()));
+                stage.pack.clone_from(&open.place.pack);
+                open.json_ui &= !stage.ui(ui, cx);
                 return;
             }
             ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
