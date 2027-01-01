@@ -1,7 +1,7 @@
 //! JSON UI preview: the native version of JsonUiStage.vue, shown inside the Pack Viewer.
 //!
 //! ```ignore
-//! // In the viewer: `ui: Option<jsonui::Page>`, set to `Some(Page { pack, ..Default::default() })` to open it.
+//! // In the viewer: `ui: Option<jsonui::Page>`, set to `Some(Page::new(pack))` to open it.
 //! if self.ui.as_mut().is_some_and(|p| p.ui(ui, cx)) { self.ui = None; }
 //! ```
 //! `pack` is the Vue prop: the installed pack's folder name. Changing it loads the new pack. `ui` fills the space it
@@ -270,6 +270,10 @@ fn draw(catalog: &Catalog, view: &View, mut textures: Arc<Textures>, fetched: Ve
 }
 
 impl Page {
+    pub fn new(pack: String) -> Self {
+        Self { pack, ..Self::default() }
+    }
+
     fn load(&mut self, cx: &mut Cx) {
         *self = Self {
             pack: self.pack.clone(), loaded_pack: self.pack.clone(), vanilla: self.vanilla, only_pack: self.only_pack,

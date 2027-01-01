@@ -192,6 +192,11 @@ fn size(node: &Node, parent: Known, around: &Around) -> Known {
             value = value.map(|v| limit.map_or(v, |l| pick(v, l)));
         }
         own[axis] = value;
+        // A dragged and resized control keeps its share of the parent in these two values.
+        let share = ["#size_binding_x", "#size_binding_y"][axis];
+        if let Some(share) = node.props.get("property_bag").and_then(|b| b[share].as_f64()) {
+            own[axis] = parent[axis].map(|p| p * share);
+        }
         let widest = ["inherit_max_sibling_width", "inherit_max_sibling_height"][axis];
         if node.props.get(widest) == Some(&Value::Bool(true)) {
             own[axis] = length(node, &"100%sm".into(), axis, parent, own, around);
@@ -282,8 +287,10 @@ fn push<'a>(placed: Placed<'a>, out: &mut Vec<Placed<'a>>) {
         let (from, to) = (anchor(child.text("anchor_from")), anchor(child.text("anchor_to")));
         let mut at = [0, 1].map(|a| [w, h][a] * from[a] - own[a] * to[a] + shift[a]);
         if stack {
-            at = [0.0, 0.0];
             at[main] = along;
+            if node.props.get("use_child_anchors") != Some(&Value::Bool(true)) {
+                at[1 - main] = 0.0;
+            }
             if child.visible.get() {
                 along += own[main];
             }
