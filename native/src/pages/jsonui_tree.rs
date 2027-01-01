@@ -339,7 +339,7 @@ impl Build<'_> {
     }
 
     fn control(&self, name: &str, base: Option<String>, own: &Map<String, Value>, place: &Place, outer: &Rc<Scope>) -> Option<Node> {
-        if place.depth > DEPTH || name.is_empty() {
+        if place.depth > DEPTH {
             return None;
         }
         // From this control down to its furthest base, each with the namespace it was written in.
@@ -588,17 +588,18 @@ fn read(node: &Node, out: &mut Sources) {
     node.children.iter().for_each(|c| read(c, out));
 }
 
-/// Whether a control in `node` is read by one that is not.
+/// Whether a toggle in `node` is read by a control that is not.
 fn read_outside(node: &Node, all: &Sources) -> bool {
     let mut inside = Sources::new();
     read(node, &mut inside);
     fn any(node: &Node, all: &Sources, inside: &Sources) -> bool {
-        node.children.iter().any(|c| all.get(&c.name).is_some_and(|n| *n > inside.get(&c.name).copied().unwrap_or(0)) || any(c, all, inside))
+        node.children.iter().any(|c| c.kind == "toggle" && all.get(&c.name).is_some_and(|n| *n > inside.get(&c.name).copied().unwrap_or(0)) || any(c, all, inside))
     }
     any(node, all, &inside)
 }
 
 fn collect(node: &Node, bags: &mut Bags) {
+    bags.entry(node.name.clone()).or_default();
     if let Some(Value::Object(bag)) = node.props.get("property_bag") {
         bags.entry(node.name.clone()).or_default().extend(bag.clone());
     }
@@ -627,14 +628,24 @@ fn bound_visible(node: &Node) -> Option<bool> {
     Some(!name.starts_with('(') || evaluate(name, &|_| Some(Value::Null)).is_none_or(|v| v.is_null() || truthy(&v)))
 }
 
+/// A control's bindings to other controls: whose property (its own when None), which, and what it sets here.
+fn views(node: &Node) -> impl Iterator<Item = (Option<&str>, &str, &str)> {
+    node.props.get("bindings").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(|b| Some((b["source_control_name"].as_str(), b["source_property_name"].as_str()?, b["target_property_name"].as_str()?)))
+}
+
 fn spread(node: &mut Node, bags: &mut Bags) {
     let mut found = vec![];
-    for b in node.props.get("bindings").and_then(Value::as_array).into_iter().flatten() {
-        let (Some(source), Some(target)) = (b["source_property_name"].as_str(), b["target_property_name"].as_str()) else { continue };
-        let from = b["source_control_name"].as_str().unwrap_or(&node.name);
+    for (from, source, target) in views(node) {
+        let from = from.unwrap_or(&node.name);
         let Some(bag) = bags.get(from).or(if from == node.name { node.props.get("property_bag").and_then(Value::as_object) } else { None }) else { continue };
-        let get = |n: &str| bag.get(n).cloned();
-        if let Some(v) = if source.starts_with('(') { evaluate(source, &get) } else { get(source) } {
+        // Without the game nothing says whether the other control shows, and an expression counts that as no.
+        let v = if source.starts_with('(') {
+            evaluate(source, &|n| bag.get(n).cloned().or((n == "#visible").then_some(Value::Null)))
+        } else {
+            bag.get(source).cloned()
+        };
+        if let Some(v) = v {
             found.push((target.to_owned(), v));
         }
     }
@@ -681,7 +692,8 @@ fn settle(node: &mut Node, notes: &mut Vec<String>, sources: &Sources) {
     node.visible.set(bound.unwrap_or_else(|| node.props.get("visible")!= Some(&Value::Bool(false))));
     // Contents stay only where something still depends on them: another control switches this one on,
     // or reads from a control in here.
-    if !node.visible.get() && !node.switched && !read_outside(node, sources) {
+    let fixed = bound.is_none() && !views(node).any(|v| v.2 == "#visible");
+    if !node.visible.get() && !node.switched && !(fixed && read_outside(node, sources)) {
         node.children.clear();
     }
     node.children.iter_mut().for_each(|c| settle(c, if repeats && c.item.unwrap_or(0) > 0 { &mut unheard } else { notes }, sources));
@@ -691,6 +703,7 @@ fn settle(node: &mut Node, notes: &mut Vec<String>, sources: &Sources) {
 /// Buttons, text boxes and toggles draw one of their children per state; the preview shows them at rest.
 fn show_state(node: &mut Node) {
     let shown = match node.kind.as_str() {
+        "button" if node.props.get("enabled") == Some(&Value::Bool(false)) && node.props.contains_key("locked_control") => "locked_control",
         "button" | "edit_box" | "slider_box" => "default_control",
         "toggle" | "dropdown" if checked(node) => "checked_control",
         "toggle" | "dropdown" => "unchecked_control",

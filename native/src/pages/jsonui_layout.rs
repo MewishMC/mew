@@ -191,11 +191,12 @@ fn size(node: &Node, parent: Known, around: &Around) -> Known {
     let spec = |axis| axis_of(node, "size", axis).unwrap_or(&default);
     let mut own: Known = [None, None];
     // The width of a picture inside can hang on this control's height, so that comes first where it can.
-    let first = if depends(node, 0, "%y") || (depends(node, 0, "%c") && !depends(node, 1, "%x") && !depends(node, 1, "%c")) { 1 } else { 0 };
+    let limited = ["max_size", "min_size"].iter().any(|k| axis_of(node, k, 0).and_then(Value::as_str).is_some_and(|s| s.contains("%y")));
+    let first = if limited || depends(node, 0, "%y") || (depends(node, 0, "%c") && !depends(node, 1, "%x") && !depends(node, 1, "%c")) { 1 } else { 0 };
     for axis in [first, 1 - first] {
         let mut value = length(node, spec(axis), axis, parent, own, around);
         for (key, pick) in [("max_size", f64::min as fn(f64, f64) -> f64), ("min_size", f64::max)] {
-            let limit = axis_of(node, key, axis).filter(|s| *s != "default").and_then(|s| length(node, s, axis, parent, own, around));
+            let limit = axis_of(node, key, axis).filter(|s| *s != "default" && *s != "fill").and_then(|s| length(node, s, axis, parent, own, around));
             value = value.map(|v| limit.map_or(v, |l| pick(v, l)));
         }
         if let (1, Some(cell)) = (axis, &node.cell) {
@@ -238,7 +239,7 @@ pub fn place(root: &Node, room: [f64; 2]) -> Vec<Placed<'_>> {
     }
 }
 
-/// Hides the bars of scroll views whose content fits and sizes the others. True when something changed.
+/// Hides what does not fit by priority and the bars of scroll views whose content fits, and sizes the other bars. True when something changed.
 fn scroll(placed: &[Placed]) -> bool {
     let mut views: Vec<Option<usize>> = vec![];
     for (i, p) in placed.iter().enumerate() {
@@ -246,6 +247,9 @@ fn scroll(placed: &[Placed]) -> bool {
         views.push(if p.node.kind == "scroll_view" { Some(i) } else { above });
     }
     let mut changed = false;
+    for (i, stack) in placed.iter().enumerate().filter(|(_, p)| p.node.props.get("use_priority") == Some(&Value::Bool(true))) {
+        changed |= crowd_out(stack, placed.iter().filter(|p| p.parent == Some(i)));
+    }
     for (i, view) in placed.iter().enumerate().filter(|(_, p)| p.node.kind == "scroll_view") {
         let inside = |want: &dyn Fn(&Node) -> bool| placed[i + 1..].iter().zip(&views[i + 1..]).find(|(p, v)| **v == Some(i) && want(p.node)).map(|f| f.0);
         let named = |key: &str| view.node.text(key).and_then(|name| inside(&|n| n.name == name));
@@ -259,6 +263,25 @@ fn scroll(placed: &[Placed]) -> bool {
             changed = true;
         } else if let Some(thumb) = inside(&|n| n.kind == "scrollbar_box") {
             changed |= (thumb.node.thumb.replace(share) - share).abs() > 0.0001;
+        }
+    }
+    changed
+}
+
+/// Hides the less important children of a stack that is too small for all of them. True when something changed.
+fn crowd_out<'a>(stack: &Placed, children: impl Iterator<Item = &'a Placed<'a>>) -> bool {
+    let main = if vertical(stack.node) { 3 } else { 2 };
+    let mut levels = std::collections::BTreeMap::<i64, Vec<&Placed>>::new();
+    for c in children.filter(|c| c.node.visible.get()) {
+        levels.entry(c.node.number("priority").unwrap_or(0.0) as i64).or_default().push(c);
+    }
+    let (mut used, mut full, mut changed) = (0.0, false, false);
+    for (level, group) in levels {
+        used += group.iter().map(|c| c.rect[main]).sum::<f64>();
+        full |= used > stack.rect[main] + 0.001;
+        if full && level > 0 {
+            group.iter().for_each(|c| c.node.visible.set(false));
+            changed = true;
         }
     }
     changed
