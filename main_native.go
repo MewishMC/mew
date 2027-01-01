@@ -81,6 +81,18 @@ func invoke(app *App, c call) (value interface{}, err error) {
 	}
 	in := make([]reflect.Value, len(c.Args))
 	for i, raw := range c.Args {
+		// A file passed by itself goes straight to the method: packs can be gigabytes, and encoding one takes four copies.
+		var file struct {
+			Path string `json:"$file"`
+		}
+		if m.Type().In(i) == reflect.TypeFor[[]byte]() && json.Unmarshal(raw, &file) == nil && file.Path != "" {
+			data, err := os.ReadFile(file.Path)
+			if err != nil {
+				return nil, err
+			}
+			in[i] = reflect.ValueOf(data)
+			continue
+		}
 		if raw, err = inlineFiles(raw); err != nil {
 			return nil, err
 		}
