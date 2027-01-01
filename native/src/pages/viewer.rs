@@ -453,7 +453,8 @@ impl Page {
                 ui.set_width(width);
                 close = self.head(ui, cx);
                 let (rect, _) = ui.allocate_exact_size(vec2(width, 400.0), Sense::hover());
-                self.view(ui, rect, cx);
+                // In its own Ui, so what lies over the view does not move the controls below it.
+                self.view(&mut ui.new_child(UiBuilder::new().max_rect(rect)), rect, cx);
                 // The 3D view has square corners; this covers them.
                 ui.painter().rect_stroke(rect, 10, Stroke::new(4.3, t.surface), StrokeKind::Outside);
                 self.controls(ui, cx);
