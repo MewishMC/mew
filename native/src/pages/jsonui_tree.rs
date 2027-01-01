@@ -382,7 +382,11 @@ impl Build<'_> {
         if levels.iter().any(|l| l.1.props.contains_key("variables")) {
             for (i, (_, level)) in levels.iter().enumerate().rev() {
                 let Some(list) = level.props.get("variables").map(|v| self.fill(v, &scope, None)) else { continue };
-                for entry in list.as_array().into_iter().flatten().filter_map(Value::as_object) {
+                let entries = match &list {
+                    Value::Array(all) => all.as_slice(),
+                    one => std::slice::from_ref(one),
+                };
+                for entry in entries.iter().filter_map(Value::as_object) {
                     // The original module lets an entry through when its condition is just an unknown variable.
                     if entry.get("requires").is_some_and(|r| !truthy(r) && r.as_str().is_none_or(|s| !s.starts_with('$'))) {
                         continue;

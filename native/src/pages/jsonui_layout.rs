@@ -99,7 +99,12 @@ fn length(node: &Node, spec: &Value, axis: usize, parent: Known, own: Known, aro
             "%y" => n / 100.0 * own[1]?,
             "%sm" => {
                 let others = around.siblings.iter().enumerate().filter(|(i, s)| *i != around.me && s.visible.get() && !depends(s, axis, "%sm"));
-                n / 100.0 * others.filter_map(|(_, s)| size(s, parent, &ALONE)[axis]).fold(0.0, f64::max)
+                // One that fills what is left has no size yet, so it does not count.
+                let known = |s: &Node| match size(s, parent, &ALONE) {
+                    [Some(w), Some(h)] => Some([w, h][axis]),
+                    _ => None,
+                };
+                n / 100.0 * others.filter_map(|(_, s)| known(s)).fold(0.0, f64::max)
             }
             "default" => natural(node, axis, around.cell[axis].or(parent[axis]), own)?,
             _ => return None,
@@ -200,8 +205,9 @@ fn size(node: &Node, parent: Known, around: &Around) -> Known {
             own[axis] = parent[axis].map(|p| p * share);
         }
         let widest = ["inherit_max_sibling_width", "inherit_max_sibling_height"][axis];
-        if node.props.get(widest) == Some(&Value::Bool(true)) {
-            own[axis] = length(node, &"100%sm".into(), axis, parent, own, around);
+        if node.props.get(widest) == Some(&Value::Bool(true)) && !(0..2).any(|a| depends(node, a, "fill")) {
+            let others = length(node, &"100%sm".into(), axis, parent, own, around).unwrap_or(0.0);
+            own[axis] = Some(own[axis].unwrap_or(0.0).max(others));
         }
     }
     own
@@ -257,7 +263,12 @@ fn scroll(placed: &[Placed]) -> bool {
 
 fn pass(root: &Node, room: [f64; 2]) -> Vec<Placed<'_>> {
     let mut out = vec![];
-    let top = Placed { node: root, rect: [0.0, 0.0, room[0], room[1]], parent: None, layer: root.number("layer").unwrap_or(0.0) as i64, alpha: 1.0, clip: None };
+    // A screen fills the window unless it asks for another size, and then it sits in the middle.
+    let own = match root.props.get("size") {
+        Some(_) => size(root, room.map(Some), &ALONE).map(|s| s.unwrap_or(0.0)),
+        None => room,
+    };
+    let top = Placed { node: root, rect: [(room[0] - own[0]) / 2.0, (room[1] - own[1]) / 2.0, own[0], own[1]], parent: None, layer: root.number("layer").unwrap_or(0.0) as i64, alpha: 1.0, clip: None };
     push(top, &mut out);
     out
 }
@@ -299,8 +310,9 @@ fn push<'a>(placed: Placed<'a>, out: &mut Vec<Placed<'a>>) {
         } else if node.kind == "grid" {
             at = grid_place(node, child, [w, h], own);
         } else if let Some(area) = dropdown_area(node, child).and_then(|name| above(out, me, name)) {
-            // An open list stays inside the area it names, over its button if it has to.
-            at[1] = at[1].min(area[1] + area[3] - own[1] - y).max(area[1] - y);
+            // An open list stays inside the area it names, over its button if it has to. One too tall for it is centred.
+            let (top, spare) = (area[1] - y, area[3] - own[1]);
+            at[1] = if spare < 0.0 { top + spare / 2.0 } else { at[1].clamp(top, top + spare) };
         } else if child.kind == "scrollbar_box" {
             at[1] = 0.0;
         } else if child.kind == "slider_box" {
@@ -319,11 +331,8 @@ fn dropdown_area<'a>(node: &'a Node, child: &Node) -> Option<&'a str> {
 }
 
 /// The closest control of this name that `from` lies in.
-fn above(out: &[Placed], mut from: usize, name: &str) -> Option<[f64; 4]> {
-    while out[from].node.name != name {
-        from = out[from].parent?;
-    }
-    Some(out[from].rect)
+fn above(out: &[Placed], from: usize, name: &str) -> Option<[f64; 4]> {
+    std::iter::successors(Some(from), |i| out[*i].parent).find(|i| out[*i].node.name == name).map(|i| out[i].rect)
 }
 
 /// Whether a grid starts a new row once its width is full.
