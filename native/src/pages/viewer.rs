@@ -595,7 +595,8 @@ impl Page {
         if !stance.animation.is_empty() {
             let frame = ((ui.input(|i| i.time) - self.outfit.started) * FPS) as u32 % frame_count(&stance.animation, FPS);
             time = frame as f64 / FPS;
-            ui.ctx().request_repaint();
+            // Faster screens would only draw the same step again.
+            ui.ctx().request_repaint_after_secs(1.0 / FPS as f32);
         }
         let size = (rect.size().min_elem() * ui.pixels_per_point()).round().clamp(64.0, 2048.0) as u32;
         let bounds = open.bounds(&stance);
