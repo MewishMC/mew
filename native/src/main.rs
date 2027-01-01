@@ -68,10 +68,13 @@ pub struct Update {
     current: String,
     failed: String,
     dismissed: bool,
+    /// The new build is in place: it starts once this one has closed.
+    restart: bool,
 }
 
 impl Update {
-    fn poll(&mut self) {
+    /// Returns true once, when MEW has to close for the new build.
+    fn poll(&mut self) -> bool {
         if let Some(Ok(v)) = ready(&mut self.asked) {
             if v["needsUpdate"] == true {
                 self.version = v["latestVersion"].as_str().unwrap_or_default().into();
@@ -80,9 +83,13 @@ impl Update {
         if let Some(Ok(v)) = ready(&mut self.asked_version) {
             self.current = v.as_str().unwrap_or_default().into();
         }
-        if let Some(Err(e)) = ready(&mut self.starting) {
-            self.failed = e;
+        match self.starting.as_ref().and_then(Reply::take) {
+            // `starting` stays set, so the button cannot be pressed again while MEW closes.
+            Some(Ok(_)) if !self.restart => self.restart = true,
+            Some(Err(e)) if !self.restart => (self.failed, self.starting) = (e, None),
+            _ => return false,
         }
+        self.restart
     }
 
     pub fn available(&self) -> bool {
@@ -410,7 +417,10 @@ impl eframe::App for Mew {
         let dark = self.cx.settings.text("theme") != "light";
         self.cx.look = self.painter.look(ui.ctx(), dark, &self.cx.appearance);
         self.cx.tick();
-        self.update.poll();
+        if self.update.poll() {
+            // Closing waits for the editor's saves, so the restart happens in `on_exit`.
+            ui.send_viewport_cmd(ViewportCommand::Close);
+        }
         for (name, data) in &self.cx.events {
             match (name.as_str(), data) {
                 ("open-url", Value::String(url)) => open_url(url),
@@ -465,6 +475,9 @@ impl eframe::App for Mew {
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.settings.flush(&mut self.cx);
+        if self.update.restart && let Ok(exe) = std::env::current_exe() {
+            let _ = std::process::Command::new(exe).spawn();
+        }
     }
 
     fn clear_color(&self, _: &Visuals) -> [f32; 4] {
